@@ -99,9 +99,9 @@ def test_bootstrap_then_sync(declaration: Path) -> None:
     client.questions.wait_until_readable.return_value = active
     client.questions.iter_all.return_value = []
     client.questions.create.return_value = active
-    client.environments.list.return_value = [
-        SimpleNamespace(id=42, name="Python")
-    ]
+    client.environments.get_by_name.return_value = SimpleNamespace(
+        id=42, name="Python"
+    )
     client.interview_templates.iter_all.return_value = []
     client.interview_templates.create.return_value.id = "37"
 
@@ -109,6 +109,7 @@ def test_bootstrap_then_sync(declaration: Path) -> None:
     client.interview_templates.create.assert_called_once_with(
         name="Backend interview", role_id=None, question_ids=[13, 21]
     )
+    client.environments.get_by_name.assert_called_once_with(name="Python")
     assert client.questions.create.call_args.kwargs["environment_id"] == 42
     assert (
         client.questions.upload_project_zip.call_args.kwargs["question_id"]

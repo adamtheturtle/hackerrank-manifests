@@ -29,23 +29,6 @@ def unique_id(records: Iterable[NamedRecord], *, name: str) -> str | None:
     return next(iter(matches), None)
 
 
-def environment_id(client: HackerRank, *, name: str) -> int:
-    """Resolve an environment name within the current account."""
-    environments = client.environments.list()
-    matching = [
-        item.id
-        for item in environments
-        if item.name.casefold() == name.casefold()
-    ]
-    if len(matching) != 1:
-        options = ", ".join(sorted(item.name for item in environments))
-        raise ValueError(
-            f"Expected one environment named {name!r}, found {len(matching)}. "
-            f"Available environments: {options}"
-        )
-    return matching[0]
-
-
 def require_active_question(
     client: HackerRank,
     *,
@@ -112,7 +95,7 @@ def create_question(
     account_environment_id = (
         changes.environment_id
         if environment_name is None
-        else environment_id(client, name=environment_name)
+        else client.environments.get_by_name(name=environment_name).id
     )
     testcases: list[Mapping[str, JSONValue]] | None = (
         None if changes.testcases is None else list(changes.testcases)

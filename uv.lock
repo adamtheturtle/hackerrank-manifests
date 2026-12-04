@@ -102,7 +102,7 @@ wheels = [
 
 [[package]]
 name = "hackerrank"
-version = "2026.12.4"
+version = "2026.12.4.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "beartype" },
@@ -112,9 +112,9 @@ dependencies = [
     { name = "pyyaml" },
     { name = "tenacity" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/09/07/f3808b510278ee8c4231b38456b057fcb7a137ec7b8e46ba9833ddac9b76/hackerrank-2026.12.4.tar.gz", hash = "sha256:48f16c0e046bcaba2ec66f5e5389eb766e10051e92257e8f02349fa435ca3aa6", size = 222982, upload-time = "2026-12-04T12:54:29.464Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/f4/3a/4c1cc6f0a5adffd009b259770d5ef06d5600e32416b132f3ddbc325a3b4b/hackerrank-2026.12.4.1.tar.gz", hash = "sha256:deea6173386fac4247ac3afc13f07cb463ad3cb48b661a5506116902b7d962e1", size = 224007, upload-time = "2026-12-04T14:19:48.782Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/25/26/951592a7096c007daf87bd7b5ecdcc10312ceff309becd1536128b26bde9/hackerrank-2026.12.4-py3-none-any.whl", hash = "sha256:0d116e4bf22852300ba557a971eadf382739a3c443d886087052f70196c56977", size = 104653, upload-time = "2026-12-04T12:54:28.111Z" },
+    { url = "https://files.pythonhosted.org/packages/91/02/71cf75b653a1e6917a7c4c0a5f9fccc1c740e362064ae1667a9a92cfebf8/hackerrank-2026.12.4.1-py3-none-any.whl", hash = "sha256:d6adad582e0e353901142933840b4dcc810effe17a0ebc705cd72aebc597c288", size = 105492, upload-time = "2026-12-04T14:19:47.273Z" },
 ]
 
 [[package]]
@@ -139,7 +139,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "hackerrank", specifier = ">=2026.12.4" },
+    { name = "hackerrank", specifier = ">=2026.12.4.1" },
     { name = "markdown-it-py", specifier = ">=4" },
     { name = "pydantic", specifier = ">=2.14.4" },
     { name = "ruamel-yaml", specifier = ">=0.18" },

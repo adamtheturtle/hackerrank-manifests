@@ -86,7 +86,7 @@ publication.
      contents: read
    jobs:
      manifests:
-       uses: adamtheturtle/hackerrank-manifests/.github/workflows/manifests.yml@2026.12.4.1
+       uses: adamtheturtle/hackerrank-manifests/.github/workflows/manifests.yml@2026.12.4.2
        with:
          directory: interviews
          publish: ${{ github.event_name == 'push' }}
