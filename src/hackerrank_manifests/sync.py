@@ -16,6 +16,7 @@ from hackerrank.types import Question, QuestionChanges, QuestionType
 from hackerrank_manifests.ids import record_remote_id
 from hackerrank_manifests.manifests import PreparedQuestion, PreparedStarter
 from hackerrank_manifests.publishing import (
+    Archive,
     Template,
     create_question,
     publish_question,
@@ -126,6 +127,77 @@ def stage_replacement_starter(
         scoring_files=starter.changes.scoring_files or [],
         readonly_paths=[],
     )
+
+
+@dataclass(frozen=True, kw_only=True)
+class VariantSeed:
+    """Initial fields and optional starter for a newly created variant."""
+
+    changes: QuestionChanges
+    archive: Archive | None = None
+    environment_name: str | None = None
+
+
+@dataclass(frozen=True, kw_only=True)
+class VariantContent:
+    """Content supplied by a generator for a question variant."""
+
+    question_type: QuestionType
+    changes: Callable[[Question], QuestionChanges]
+    seed: Callable[[], VariantSeed]
+    replacement: Callable[[], PreparedStarter] | None = None
+    default_duration: int = 60
+
+
+def sync_variant(
+    client: HackerRank,
+    question_id: str | None,
+    *,
+    prepare: Callable[[Question | None], VariantContent],
+) -> str:
+    """Provision or update a generated variant against an active question."""
+    current = (
+        require_active_question(client, question_id=question_id)
+        if question_id is not None
+        else None
+    )
+    content = prepare(current)
+    if question_id is None:
+        seed = content.seed()
+        question_id = create_question(
+            client,
+            question_type=content.question_type,
+            changes=seed.changes,
+            environment_name=seed.environment_name,
+        )
+        if seed.archive is not None:
+            seed.archive.upload(client, question_id=question_id)
+        current = require_active_question(
+            client, question_id=question_id, newly_created=True
+        )
+    assert current is not None
+    if current.type != content.question_type.value:
+        raise ValueError(
+            f"{current.name} has type {current.type!r}, expected {content.question_type.value!r}"
+        )
+    changes = content.changes(current)
+    if content.replacement is not None:
+        starter = stage_replacement_starter(
+            client=client,
+            question_id=question_id,
+            current=current,
+            starter=content.replacement(),
+            default_duration=content.default_duration,
+        )
+        changes = replace(
+            starter,
+            name=changes.name,
+            internal_notes=changes.internal_notes,
+            problem_statement=changes.problem_statement,
+            custom_system_prompt=changes.custom_system_prompt,
+        )
+    client.questions.update_metadata(question_id=question_id, changes=changes)
+    return question_id
 
 
 class TemplateUpdates(Protocol):
@@ -269,6 +341,48 @@ class Publication:
     question_ids: dict[Path, str | None]
     upload_question: QuestionUpload
     templates: Sequence[TemplatePublication]
+
+    @classmethod
+    def discover(
+        cls,
+        *,
+        root: Path,
+        read_question_id: Callable[[Path], str | None],
+        prepare_question: Callable[[Path], PreparedQuestion],
+        load_template: Callable[[Path], TemplatePublication],
+        adopt_by_name: bool = True,
+        verify_type: bool = True,
+    ) -> Publication:
+        """Discover local declarations and defer preparing assets until publication."""
+
+        def upload(
+            *, client: HackerRank, path: Path, create_missing: bool
+        ) -> None:
+            if create_missing or question_ids[path] is not None:
+                sync_question(
+                    client=client,
+                    question=prepare_question(path),
+                    create_missing=create_missing,
+                    adopt_by_name=adopt_by_name,
+                    verify_type=verify_type,
+                )
+            else:
+                print(f"Skipped {path}: missing question_id")
+
+        question_ids = {
+            path.resolve(): read_question_id(path)
+            for path in sorted(root.rglob("hackerrank-question.yml"))
+        }
+        return cls(
+            question_ids=question_ids,
+            upload_question=upload,
+            templates=[
+                load_template(path)
+                for path in sorted(
+                    root.rglob("hackerrank-interview-template*.yml")
+                )
+            ],
+        )
 
     @property
     def can_shard(self) -> bool:

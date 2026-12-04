@@ -11,6 +11,7 @@ from hackerrank.client import HackerRank
 from hackerrank.types import Question
 
 from hackerrank_manifests.cli import main
+from hackerrank_manifests.manifests import render_problem_statement
 from hackerrank_manifests.repository import Repository
 
 
@@ -158,3 +159,13 @@ internal_notes_file: notes.html
     assert question.changes.problem_statement == statement.decode("utf-8")
     assert question.changes.internal_notes == notes.decode("utf-8")
     assert question.archive is None
+
+
+def test_render_problem_statement_treats_raw_html_as_text() -> None:
+    """Markdown formatting preserves markup as literal text when requested."""
+    text = "**Example** <b>HTML</b>"
+    assert render_problem_statement(text) == text
+    assert (
+        render_problem_statement(text, format="markdown")
+        == "<p><strong>Example</strong> &lt;b&gt;HTML&lt;/b&gt;</p>"
+    )

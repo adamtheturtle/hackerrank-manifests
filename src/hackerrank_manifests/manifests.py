@@ -216,6 +216,17 @@ def prepare_starter(
     )
 
 
+def render_problem_statement(
+    statement: str, *, format: Literal["plain", "markdown"] = "plain"
+) -> str:
+    """Render a problem statement in its declared format."""
+    if format == "markdown":
+        return (
+            MarkdownIt("commonmark", {"html": False}).render(statement).strip()
+        )
+    return statement
+
+
 def prepare_question(
     path: Path,
     *,
@@ -246,9 +257,9 @@ def prepare_question(
         raise ValueError(
             f"{path}: set problem_statement or problem_statement_file"
         )
-    if item.problem_statement_format == "markdown":
-        renderer = MarkdownIt("commonmark", {"html": False})
-        statement = renderer.render(statement).strip()
+    statement = render_problem_statement(
+        statement, format=item.problem_statement_format
+    )
     notes = item.internal_notes
     if item.internal_notes_file is not None:
         if notes is not None:
