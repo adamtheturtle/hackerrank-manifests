@@ -1,0 +1,133 @@
+"""Exercise the same repository entry points as the command line."""
+
+from io import BytesIO
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import MagicMock
+from zipfile import ZipFile
+
+import pytest
+from hackerrank.client import HackerRank
+from hackerrank.types import Question
+
+from hackerrank_manifests.cli import main
+from hackerrank_manifests.repository import Repository
+
+
+@pytest.fixture
+def declaration(tmp_path: Path) -> Path:
+    """Create an independent repository with a project and a template."""
+    project = tmp_path / "greeting"
+    project.mkdir()
+    (project / "app.py").write_text("print('hello')\n", encoding="utf-8")
+    (project / "private.txt").write_text("Exclude this file", encoding="utf-8")
+    (tmp_path / "guide.html").write_text(
+        "<p>Private guide</p>", encoding="utf-8"
+    )
+    (project / "hackerrank-question.yml").write_text(
+        """\
+---
+# Greeting exercise
+version: 1
+question_type: fullstack
+name: Greeting service
+problem_statement: 'Greet **the caller**.'
+problem_statement_format: markdown
+recommended_duration: 30
+internal_notes_file: guide.html
+environment_name: Python
+archive_files: [app.py]
+configuration:
+  has_webserver: false
+  menu:
+    run: python app.py
+""",
+        encoding="utf-8",
+    )
+    (tmp_path / "hackerrank-interview-template.yml").write_text(
+        """\
+version: 1
+name: Backend interview
+questions:
+  - question_id: '13'
+  - greeting/hackerrank-question.yml
+""",
+        encoding="utf-8",
+    )
+    return tmp_path
+
+
+def test_validate(
+    declaration: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    main(["validate", str(declaration)])
+    assert (
+        capsys.readouterr().out == "Validated 1 questions and 1 templates.\n"
+    )
+
+
+def test_reject_outside_repository(declaration: Path) -> None:
+    template = declaration / "hackerrank-interview-template.yml"
+    template.write_text(
+        "version: 1\nname: Example\nquestions: [../../hackerrank-question.yml]\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="repository-relative"):
+        Repository.load(declaration)
+
+
+def test_validate_archive_and_notes(declaration: Path) -> None:
+    (project,) = Repository.load(declaration).questions
+    assert project.changes.internal_notes == "<p>Private guide</p>"
+    assert (
+        project.changes.problem_statement
+        == "<p>Greet <strong>the caller</strong>.</p>"
+    )
+    assert project.archive is not None
+    with ZipFile(BytesIO(project.archive.content)) as archive:
+        assert set(archive.namelist()) == {"app.py", "hackerrank.yml"}
+        assert archive.read("app.py") == b"print('hello')\n"
+
+
+def test_bootstrap_then_sync(declaration: Path) -> None:
+    with HackerRank(api_key="synthetic") as sdk:
+        client = MagicMock(spec=sdk)
+    active = Question(
+        id="21", name="Greeting service", type="fullstack", status="active"
+    )
+    client.questions.get.return_value = active
+    client.questions.wait_until_readable.return_value = active
+    client.questions.iter_all.return_value = []
+    client.questions.create.return_value = active
+    client.environments.list.return_value = [
+        SimpleNamespace(id=42, name="Python")
+    ]
+    client.interview_templates.iter_all.return_value = []
+    client.interview_templates.create.return_value.id = "37"
+
+    Repository.load(declaration).publish(client, create_missing=True)
+    client.interview_templates.create.assert_called_once_with(
+        name="Backend interview", role_id=None, question_ids=[13, 21]
+    )
+    assert client.questions.create.call_args.kwargs["environment_id"] == 42
+    assert (
+        client.questions.upload_project_zip.call_args.kwargs["question_id"]
+        == "21"
+    )
+    calls = [call[0] for call in client.mock_calls]
+    assert calls.index("questions.upload_project_zip") < calls.index(
+        "interview_templates.create"
+    )
+    text = (declaration / "greeting/hackerrank-question.yml").read_text(
+        encoding="utf-8"
+    )
+    assert text.startswith(
+        "---\n# Greeting exercise\nversion: 1\nquestion_id: '21'\n"
+    )
+
+    Repository.load(declaration).publish(client)
+    client.questions.create.assert_called_once()
+    client.interview_templates.create.assert_called_once()
+    client.interview_templates.reconcile_question_order.assert_called_with(
+        template_id="37", question_ids=[13, 21]
+    )

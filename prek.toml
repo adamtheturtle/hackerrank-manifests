@@ -1,0 +1,50 @@
+[[repos]]
+repo = "builtin"
+
+[[repos.hooks]]
+id = "check-merge-conflict"
+
+[[repos.hooks]]
+id = "check-toml"
+
+[[repos.hooks]]
+id = "check-yaml"
+
+[[repos.hooks]]
+id = "end-of-file-fixer"
+
+[[repos.hooks]]
+id = "trailing-whitespace"
+
+[[repos]]
+repo = "local"
+
+[[repos.hooks]]
+id = "ruff-check"
+name = "Ruff lint"
+entry = "uv run --locked ruff check"
+language = "system"
+types = ["python"]
+
+[[repos.hooks]]
+id = "ruff-format"
+name = "Ruff format"
+entry = "uv run --locked ruff format --check"
+language = "system"
+types = ["python"]
+
+[[repos.hooks]]
+id = "ty"
+name = "ty type check"
+entry = "uv run --locked ty check src tests"
+language = "system"
+pass_filenames = false
+types = ["python"]
+
+[[repos.hooks]]
+id = "actionlint"
+name = "GitHub Actions lint"
+entry = "uv run --locked actionlint"
+language = "system"
+files = "^\\.github/workflows/"
+pass_filenames = false

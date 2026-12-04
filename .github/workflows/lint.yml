@@ -1,0 +1,31 @@
+---
+name: Lint
+
+on:
+  push:
+    branches: [main]
+  pull_request: {}
+
+permissions: {}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.0
+      - run: uv run --locked prek run --all-files
+        env:
+          UV_PYTHON: '3.13'
+
+  completion-lint:
+    needs: build
+    runs-on: ubuntu-latest
+    if: ${{ !cancelled() }}
+    steps:
+      - name: Check lint status
+        run: test "$RESULT" = success
+        env:
+          RESULT: ${{ needs.build.result }}

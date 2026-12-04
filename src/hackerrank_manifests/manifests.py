@@ -1,0 +1,240 @@
+"""Load version 1 question and interview template declarations."""
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Annotated, Literal
+
+from hackerrank.project_configuration import (
+    ProjectConfiguration,
+    configure_project_archive,
+)
+from hackerrank.projects import build_project_archive
+from hackerrank.question_validation import validate_custom_system_prompt
+from hackerrank.types import JSONValue, QuestionChanges, QuestionType
+from markdown_it import MarkdownIt
+from pydantic import BaseModel, ConfigDict, Field
+from ruamel.yaml import YAML
+from ruamel.yaml.error import YAMLError
+
+from hackerrank_manifests.publishing import Archive
+
+type RemoteID = Annotated[str, Field(strict=True, pattern=r"^[0-9]+$")]
+type Nonempty = Annotated[str, Field(min_length=1)]
+
+
+class Declaration(BaseModel):
+    """Common versioned manifest fields."""
+
+    model_config = ConfigDict(extra="forbid")
+    version: Literal[1]
+
+
+class Scoring(BaseModel):
+    """Project grading command and report files."""
+
+    model_config = ConfigDict(extra="forbid")
+    command: Nonempty
+    files: list[Nonempty]
+
+
+class Configuration(BaseModel):
+    """Project menu and optional native configuration switch."""
+
+    model_config = ConfigDict(extra="forbid")
+    menu: dict[Nonempty, Nonempty]
+    has_webserver: bool | None = None
+
+
+class QuestionManifest(Declaration):
+    """Metadata for one question and its optional starter archive."""
+
+    question_id: RemoteID | None = None
+    question_type: QuestionType
+    name: Nonempty
+    problem_statement: str
+    problem_statement_format: Literal["plain", "markdown"] = "plain"
+    recommended_duration: Annotated[int, Field(gt=0)]
+    internal_notes: str | None = None
+    internal_notes_file: Nonempty | None = None
+    languages: list[Nonempty] | None = None
+    environment_name: Nonempty | None = None
+    tags: list[Nonempty] | None = None
+    score: float | None = None
+    role_type: Nonempty | None = None
+    default_files: list[Nonempty] | None = None
+    scoring: Scoring | None = None
+    configuration: Configuration | None = None
+    archive_files: list[Nonempty] | None = None
+    system_prompt_files: list[Nonempty] | None = None
+
+
+class SharedTeam(BaseModel):
+    """Grant an account team a role on a template."""
+
+    model_config = ConfigDict(extra="forbid")
+    name: Nonempty
+    role: Literal["editor", "viewer"]
+
+
+class ExistingQuestion(BaseModel):
+    """Reference an existing question without managing its metadata."""
+
+    model_config = ConfigDict(extra="forbid")
+    question_id: RemoteID
+
+
+class TemplateManifest(Declaration):
+    """Metadata and ordered question references for one interview template."""
+
+    template_id: RemoteID | None = None
+    name: Nonempty
+    role_id: RemoteID | None = None
+    scorecard_id: int | None = None
+    questions: Annotated[
+        list[Nonempty | ExistingQuestion], Field(min_length=1)
+    ]
+    shared_teams: list[SharedTeam] = Field(default_factory=list)
+
+
+@dataclass(frozen=True, kw_only=True)
+class PreparedQuestion:
+    """All local content needed to publish a question."""
+
+    path: Path
+    declaration: QuestionManifest
+    changes: QuestionChanges
+    archive: Archive | None
+
+
+def read_declaration[T: Declaration](path: Path, model: type[T]) -> T:
+    """Load a single YAML document with duplicate-key checks."""
+    try:
+        raw: object = YAML(typ="safe").load(path.read_text(encoding="utf-8"))
+        return model.model_validate(raw)
+    except (ValueError, YAMLError) as error:
+        raise ValueError(f"{path}: {error}") from error
+
+
+def inside(root: Path, reference: str) -> Path:
+    """Resolve a path relative to the repository, confining symlink targets."""
+    relative = Path(reference)
+    path = (root / relative).resolve()
+    if relative.anchor or not path.is_relative_to(root.resolve()):
+        raise ValueError(f"Expected a repository-relative path: {reference!r}")
+    return path
+
+
+def project_archive(
+    directory: Path,
+    *,
+    files: Sequence[str],
+    menu: dict[str, str] | None,
+    has_webserver: bool | None,
+    scoring_command: str | None,
+    scoring_files: Sequence[str] | None,
+    default_files: Sequence[str] | None,
+) -> Archive:
+    """Build the archive used by both validation and publication."""
+    content = build_project_archive(
+        directory=directory, files=map(Path, files)
+    )
+    if has_webserver is not None:
+        native = ProjectConfiguration(
+            version=1.0,
+            configuration={
+                "has_webserver": has_webserver,
+                "readonly_paths": [],
+                "scoring": {
+                    "command": "true"
+                    if scoring_command is None
+                    else scoring_command,
+                    "files": []
+                    if scoring_files is None
+                    else list(scoring_files),
+                },
+                "ide_config": {
+                    "default_open_files": []
+                    if default_files is None
+                    else list(default_files),
+                    "project_menu": {} if menu is None else menu,
+                },
+            },
+        )
+        content = configure_project_archive(
+            archive=content, configuration=native.to_yaml()
+        )
+    return Archive(filename=directory.name + ".zip", content=content)
+
+
+def prepare_question(path: Path, *, root: Path) -> PreparedQuestion:
+    """Resolve local content and prepare metadata without contacting HackerRank."""
+    item = read_declaration(path, QuestionManifest)
+    statement = item.problem_statement
+    if item.problem_statement_format == "markdown":
+        renderer = MarkdownIt("commonmark", {"html": False})
+        statement = renderer.render(statement).strip()
+    notes = item.internal_notes
+    if item.internal_notes_file is not None:
+        if notes is not None:
+            raise ValueError(
+                f"{path}: choose internal_notes or internal_notes_file"
+            )
+        notes = inside(root, item.internal_notes_file).read_text(
+            encoding="utf-8"
+        )
+    prompt = None
+    if item.system_prompt_files is not None:
+        parts = [
+            inside(root, entry).read_bytes().decode("utf-8")
+            for entry in item.system_prompt_files
+        ]
+        prompt = "\n\n".join(parts)
+        validate_custom_system_prompt(
+            question_type=item.question_type, custom_system_prompt=prompt
+        )
+
+    menu = item.configuration.menu if item.configuration is not None else None
+    has_webserver = (
+        item.configuration.has_webserver
+        if item.configuration is not None
+        else None
+    )
+    scoring_command = (
+        item.scoring.command if item.scoring is not None else None
+    )
+    scoring_files = item.scoring.files if item.scoring is not None else None
+    configuration: dict[str, JSONValue] | None = (
+        None if menu is None else {"menu": menu}
+    )
+    archive = None
+    if item.archive_files is not None:
+        archive = project_archive(
+            path.parent,
+            files=item.archive_files,
+            menu=menu,
+            has_webserver=has_webserver,
+            scoring_command=scoring_command,
+            scoring_files=scoring_files,
+            default_files=item.default_files,
+        )
+    return PreparedQuestion(
+        path=path,
+        declaration=item,
+        archive=archive,
+        changes=QuestionChanges(
+            name=item.name,
+            internal_notes=notes,
+            problem_statement=statement,
+            recommended_duration=item.recommended_duration,
+            languages=item.languages,
+            tags=item.tags,
+            score=item.score,
+            role_type=item.role_type,
+            configuration=configuration,
+            default_files=item.default_files,
+            scoring_command=scoring_command,
+            scoring_files=scoring_files,
+            custom_system_prompt=prompt,
+        ),
+    )

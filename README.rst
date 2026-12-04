@@ -1,0 +1,71 @@
+HackerRank Manifests
+===================
+
+Publish questions, starter projects, private interviewer notes, and ordered
+interview templates to your HackerRank for Work account from versioned YAML.
+
+Run against a directory containing declarations::
+
+    hackerrank-manifests validate ./interviews
+    hackerrank-manifests sync ./interviews
+
+Validation runs offline and checks starter files, note files, prompts, and
+template references. Sync reads the token from ``HACKERRANK_API_TOKEN``.
+It updates records whose IDs are present. Pass ``--create-missing`` to create
+missing records or adopt an unambiguous exact-name match, and review and
+commit the IDs written into the YAML. Run bootstrap serially for each account.
+Templates publish after questions succeed. No remote records are deleted.
+
+A directory can contain a ``hackerrank-question.yml`` and its starter files:
+
+.. code-block:: yaml
+
+   version: 1
+   question_type: fullstack
+   name: Greeting service
+   problem_statement: Implement the greeting endpoint.
+   recommended_duration: 30
+   environment_name: Python
+   archive_files:
+     - app.py
+   configuration:
+     has_webserver: true
+     menu:
+       run: python app.py
+
+Use the environment name displayed in your account for creation. Existing
+projects keep their environment. The optional ``question_id`` is a quoted
+numeric ID. Use ``problem_statement_format: markdown`` for CommonMark,
+``internal_notes_file`` for pre-rendered private notes, and
+``system_prompt_files`` for optional prompt fragments. Paths for notes and
+prompts are relative to the repository. Archive paths are relative to the
+question manifest and list the exact files candidates receive. Use an
+existing native ``hackerrank.yml`` in the archive or set ``has_webserver``
+to generate one from the declared menu, scoring, and default files.
+
+A ``hackerrank-interview-template.yml`` lists question manifest paths
+relative to the repository root or quoted IDs of independently managed
+questions, in interview order:
+
+.. code-block:: yaml
+
+   version: 1
+   name: Backend interview
+   questions:
+     - greeting/hackerrank-question.yml
+     - question_id: "123456"
+
+Optional template fields include ``template_id``, ``role_id``,
+``scorecard_id``, and ``shared_teams``. Each sharing entry takes a
+``name`` and a ``role`` of ``viewer`` or ``editor``.
+
+Python applications can use ``hackerrank_manifests.repository.Repository`` and
+pass their own ``hackerrank.client.HackerRank`` instance to ``publish()``.
+For a custom manifest format, use the prepared question and template
+operations in ``hackerrank_manifests.publishing`` directly.
+
+Development::
+
+    uv sync --locked
+    uv run --locked pytest
+    uv run --locked prek run --all-files
