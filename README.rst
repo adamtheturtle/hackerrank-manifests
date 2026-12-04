@@ -70,6 +70,20 @@ pass their own ``hackerrank.client.HackerRank`` instance to ``publish()``.
 For a custom manifest format, use the prepared question and template
 operations in ``hackerrank_manifests.publishing`` directly.
 
+Custom publishing workflows
+---------------------------
+
+Python integrations that generate question content can build a
+``hackerrank_manifests.sync.Publication`` from local question paths and a
+sequence of ``TemplatePublication`` objects. Provide the question preparation
+callback and any ``QuestionVariant`` callbacks. The publication checks which
+references have IDs, assigns updates to shards, and keeps template writes
+in a separate phase. Use ``run_publication_cli()`` to expose serial publishing,
+``--check-sharding``, ``--question-shard INDEX COUNT``, and
+``--templates-only``. Build custom content before running a publishing phase
+that needs it.
+
+
 GitHub Actions
 --------------
 
@@ -89,7 +103,7 @@ publication.
      contents: read
    jobs:
      manifests:
-       uses: adamtheturtle/hackerrank-manifests/.github/workflows/manifests.yml@2026.12.4.3
+       uses: adamtheturtle/hackerrank-manifests/.github/workflows/manifests.yml@2026.12.4.4
        with:
          directory: interviews
          publish: ${{ github.event_name == 'push' }}

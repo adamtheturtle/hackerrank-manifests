@@ -1,7 +1,7 @@
 """Load version 1 question and interview template declarations."""
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -168,9 +168,67 @@ def project_archive(
     return Archive(filename=directory.name + ".zip", content=content)
 
 
-def prepare_question(path: Path, *, root: Path) -> PreparedQuestion:
+@dataclass(frozen=True, kw_only=True)
+class PreparedStarter:
+    """The project archive and its corresponding question settings."""
+
+    archive: Archive | None
+    changes: QuestionChanges
+
+
+def prepare_starter(
+    directory: Path, *, declaration: QuestionManifest
+) -> PreparedStarter:
+    """Prepare archive bytes and project settings from one declaration."""
+    item = declaration
+    menu = item.configuration.menu if item.configuration is not None else None
+    has_webserver = (
+        item.configuration.has_webserver
+        if item.configuration is not None
+        else None
+    )
+    scoring_command = (
+        item.scoring.command if item.scoring is not None else None
+    )
+    scoring_files = item.scoring.files if item.scoring is not None else None
+    configuration: dict[str, JSONValue] | None = (
+        None if menu is None else {"menu": menu}
+    )
+    archive = None
+    if item.archive_files is not None:
+        archive = project_archive(
+            directory,
+            files=item.archive_files,
+            menu=menu,
+            has_webserver=has_webserver,
+            scoring_command=scoring_command,
+            scoring_files=scoring_files,
+            default_files=item.default_files,
+        )
+    return PreparedStarter(
+        archive=archive,
+        changes=QuestionChanges(
+            configuration=configuration,
+            default_files=item.default_files,
+            scoring_command=scoring_command,
+            scoring_files=scoring_files,
+        ),
+    )
+
+
+def prepare_question(
+    path: Path,
+    *,
+    root: Path,
+    declaration: QuestionManifest | None = None,
+    custom_system_prompt: str | None = None,
+) -> PreparedQuestion:
     """Resolve local content and prepare metadata without contacting HackerRank."""
-    item = read_declaration(path, QuestionManifest)
+    item = (
+        declaration
+        if declaration is not None
+        else read_declaration(path, QuestionManifest)
+    )
     statement = item.problem_statement
     if item.problem_statement_file is not None:
         if statement is not None:
@@ -208,8 +266,8 @@ def prepare_question(path: Path, *, root: Path) -> PreparedQuestion:
             .read_bytes()
             .decode("utf-8")
         )
-    prompt = None
-    if item.system_prompt_files is not None:
+    prompt = custom_system_prompt
+    if prompt is None and item.system_prompt_files is not None:
         parts = [
             inside(root, entry).read_bytes().decode("utf-8")
             for entry in item.system_prompt_files
@@ -219,35 +277,13 @@ def prepare_question(path: Path, *, root: Path) -> PreparedQuestion:
             question_type=item.question_type, custom_system_prompt=prompt
         )
 
-    menu = item.configuration.menu if item.configuration is not None else None
-    has_webserver = (
-        item.configuration.has_webserver
-        if item.configuration is not None
-        else None
-    )
-    scoring_command = (
-        item.scoring.command if item.scoring is not None else None
-    )
-    scoring_files = item.scoring.files if item.scoring is not None else None
-    configuration: dict[str, JSONValue] | None = (
-        None if menu is None else {"menu": menu}
-    )
-    archive = None
-    if item.archive_files is not None:
-        archive = project_archive(
-            path.parent,
-            files=item.archive_files,
-            menu=menu,
-            has_webserver=has_webserver,
-            scoring_command=scoring_command,
-            scoring_files=scoring_files,
-            default_files=item.default_files,
-        )
+    starter = prepare_starter(path.parent, declaration=item)
     return PreparedQuestion(
         path=path,
         declaration=item,
-        archive=archive,
-        changes=QuestionChanges(
+        archive=starter.archive,
+        changes=replace(
+            starter.changes,
             name=item.name,
             internal_notes=notes,
             problem_statement=statement,
@@ -256,10 +292,6 @@ def prepare_question(path: Path, *, root: Path) -> PreparedQuestion:
             tags=item.tags,
             score=item.score,
             role_type=item.role_type,
-            configuration=configuration,
-            default_files=item.default_files,
-            scoring_command=scoring_command,
-            scoring_files=scoring_files,
             custom_system_prompt=prompt,
         ),
     )

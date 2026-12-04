@@ -30,7 +30,7 @@ jobs:
     env:
       MANIFEST_DIRECTORY: ${{ inputs.directory }}
       MANIFEST_WHEEL: >-
-        https://github.com/adamtheturtle/hackerrank-manifests/releases/download/2026.12.4.3/hackerrank_manifests-2026.12.4.3-py3-none-any.whl
+        https://github.com/adamtheturtle/hackerrank-manifests/releases/download/2026.12.4.4/hackerrank_manifests-2026.12.4.4-py3-none-any.whl
     steps:
       - uses: actions/checkout@v7
         with:
