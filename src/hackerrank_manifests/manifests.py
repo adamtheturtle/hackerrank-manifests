@@ -52,7 +52,8 @@ class QuestionManifest(Declaration):
     question_id: RemoteID | None = None
     question_type: QuestionType
     name: Nonempty
-    problem_statement: str
+    problem_statement: str | None = None
+    problem_statement_file: Nonempty | None = None
     problem_statement_format: Literal["plain", "markdown"] = "plain"
     recommended_duration: Annotated[int, Field(gt=0)]
     internal_notes: str | None = None
@@ -171,6 +172,22 @@ def prepare_question(path: Path, *, root: Path) -> PreparedQuestion:
     """Resolve local content and prepare metadata without contacting HackerRank."""
     item = read_declaration(path, QuestionManifest)
     statement = item.problem_statement
+    if item.problem_statement_file is not None:
+        if statement is not None:
+            raise ValueError(
+                f"{path}: choose problem_statement or problem_statement_file"
+            )
+        statement = (
+            inside(path.parent, item.problem_statement_file)
+            .read_bytes()
+            .decode("utf-8")
+        )
+        if not statement.strip():
+            raise ValueError(f"{path}: problem_statement_file is empty")
+    elif statement is None:
+        raise ValueError(
+            f"{path}: set problem_statement or problem_statement_file"
+        )
     if item.problem_statement_format == "markdown":
         renderer = MarkdownIt("commonmark", {"html": False})
         statement = renderer.render(statement).strip()
@@ -180,8 +197,16 @@ def prepare_question(path: Path, *, root: Path) -> PreparedQuestion:
             raise ValueError(
                 f"{path}: choose internal_notes or internal_notes_file"
             )
-        notes = inside(root, item.internal_notes_file).read_text(
-            encoding="utf-8"
+        notes_root = (
+            path.parent
+            if item.question_type is QuestionType.DESIGN
+            and item.problem_statement_file is not None
+            else root
+        )
+        notes = (
+            inside(notes_root, item.internal_notes_file)
+            .read_bytes()
+            .decode("utf-8")
         )
     prompt = None
     if item.system_prompt_files is not None:

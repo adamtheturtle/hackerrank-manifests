@@ -132,3 +132,29 @@ def test_bootstrap_then_sync(declaration: Path) -> None:
     client.interview_templates.reconcile_question_order.assert_called_with(
         template_id="37", question_ids=[13, 21]
     )
+
+
+def test_design_html_files(tmp_path: Path) -> None:
+    """Load standalone design content from files without building an archive."""
+    design = tmp_path / "design"
+    design.mkdir()
+    statement = b"<p>Design a page.</p>\r\n"
+    notes = b"<p>Review the responsive layout.</p>\r\n"
+    (design / "statement.html").write_bytes(statement)
+    (design / "notes.html").write_bytes(notes)
+    (design / "hackerrank-question.yml").write_text(
+        """\
+version: 1
+question_type: design
+name: Responsive layout
+languages: [html, css]
+recommended_duration: 20
+problem_statement_file: statement.html
+internal_notes_file: notes.html
+""",
+        encoding="utf-8",
+    )
+    (question,) = Repository.load(tmp_path).questions
+    assert question.changes.problem_statement == statement.decode("utf-8")
+    assert question.changes.internal_notes == notes.decode("utf-8")
+    assert question.archive is None

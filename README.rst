@@ -41,7 +41,10 @@ projects keep their environment. The optional ``question_id`` is a quoted
 numeric ID. Use ``problem_statement_format: markdown`` for CommonMark,
 ``internal_notes_file`` for pre-rendered private notes, and
 ``system_prompt_files`` for optional prompt fragments. Paths for notes and
-prompts are relative to the repository. Archive paths are relative to the
+prompts are relative to the repository. Alternatively, use ``problem_statement_file`` to
+read the statement from a file in the question directory. Design questions
+with a statement file also read their optional notes from the question
+directory. Archive paths are relative to the
 question manifest and list the exact files candidates receive. Use an
 existing native ``hackerrank.yml`` in the archive or set ``has_webserver``
 to generate one from the declared menu, scoring, and default files.
@@ -86,7 +89,7 @@ publication.
      contents: read
    jobs:
      manifests:
-       uses: adamtheturtle/hackerrank-manifests/.github/workflows/manifests.yml@2026.12.4.2
+       uses: adamtheturtle/hackerrank-manifests/.github/workflows/manifests.yml@2026.12.4.3
        with:
          directory: interviews
          publish: ${{ github.event_name == 'push' }}
