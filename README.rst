@@ -4,6 +4,9 @@ HackerRank Manifests
 Publish questions, starter projects, private interviewer notes, and ordered
 interview templates to your HackerRank for Work account from versioned YAML.
 
+Install the wheel from the
+`GitHub release <https://github.com/adamtheturtle/hackerrank-manifests/releases/latest>`_
+with ``uv tool install <wheel-url>`` or ``pip install <wheel-url>``.
 Run against a directory containing declarations::
 
     hackerrank-manifests validate ./interviews
@@ -63,6 +66,32 @@ Python applications can use ``hackerrank_manifests.repository.Repository`` and
 pass their own ``hackerrank.client.HackerRank`` instance to ``publish()``.
 For a custom manifest format, use the prepared question and template
 operations in ``hackerrank_manifests.publishing`` directly.
+
+GitHub Actions
+--------------
+
+Use the reusable workflow to validate on pull requests and publish on pushes
+to your default branch. Configure ``HACKERRANK_API_TOKEN`` as a repository
+secret. Use local bootstrap to record IDs before enabling automated
+publication.
+
+.. code-block:: yaml
+
+   name: Interview manifests
+   on:
+     pull_request:
+     push:
+       branches: [main]
+   permissions:
+     contents: read
+   jobs:
+     manifests:
+       uses: adamtheturtle/hackerrank-manifests/.github/workflows/manifests.yml@2026.12.4.1
+       with:
+         directory: interviews
+         publish: ${{ github.event_name == 'push' }}
+       secrets:
+         HACKERRANK_API_TOKEN: ${{ secrets.HACKERRANK_API_TOKEN }}
 
 Development::
 

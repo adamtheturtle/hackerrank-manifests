@@ -19,7 +19,7 @@ def declaration(tmp_path: Path) -> Path:
     """Create an independent repository with a project and a template."""
     project = tmp_path / "greeting"
     project.mkdir()
-    (project / "app.py").write_text("print('hello')\n", encoding="utf-8")
+    (project / "app.py").write_bytes(b"print('hello')\n")
     (project / "private.txt").write_text("Exclude this file", encoding="utf-8")
     (tmp_path / "guide.html").write_text(
         "<p>Private guide</p>", encoding="utf-8"

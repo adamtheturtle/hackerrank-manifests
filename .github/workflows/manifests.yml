@@ -1,0 +1,46 @@
+---
+name: HackerRank Manifests
+
+on:
+  workflow_call:
+    inputs:
+      directory:
+        description: Repository-relative manifest root
+        type: string
+        default: .
+      publish:
+        description: Publish manifests after validation
+        type: boolean
+        default: false
+    secrets:
+      HACKERRANK_API_TOKEN:
+        description: HackerRank for Work token for publishing
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hackerrank-manifests-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  manifests:
+    runs-on: ubuntu-latest
+    env:
+      MANIFEST_DIRECTORY: ${{ inputs.directory }}
+      MANIFEST_WHEEL: >-
+        https://github.com/adamtheturtle/hackerrank-manifests/releases/download/2026.12.4/hackerrank_manifests-2026.12.4-py3-none-any.whl
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          lfs: true
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.0
+      - name: Validate manifests
+        run: uvx --python 3.13 --from "$MANIFEST_WHEEL" hackerrank-manifests validate "$MANIFEST_DIRECTORY"
+      - name: Publish manifests
+        if: inputs.publish
+        run: uvx --python 3.13 --from "$MANIFEST_WHEEL" hackerrank-manifests sync "$MANIFEST_DIRECTORY"
+        env:
+          HACKERRANK_API_TOKEN: ${{ secrets.HACKERRANK_API_TOKEN }}
