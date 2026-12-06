@@ -343,7 +343,7 @@ class Publication:
     templates: Sequence[TemplatePublication]
 
     @classmethod
-    def discover(
+    def discover(  # noqa: NTR001
         cls,
         *,
         root: Path,

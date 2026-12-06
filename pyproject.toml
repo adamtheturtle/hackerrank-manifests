@@ -21,6 +21,7 @@ scripts.hackerrank-manifests = "hackerrank_manifests.cli:main"
 
 [dependency-groups]
 dev = [
+  "no-tuple-returns==2026.12.6",
   "actionlint-py==1.7.12.25",
   "check-wheel-contents==0.6.3",
   "prek==0.5.11",
@@ -39,6 +40,7 @@ version_scheme = "post-release"
 fallback_version = "0.0.0"
 
 [tool.ruff]
+lint.external = ["NTR"]
 line-length = 79
 lint.select = ["ANN", "B", "E", "F", "I", "RUF", "SIM", "UP"]
 lint.ignore = ["E501"]
