@@ -6,23 +6,28 @@ import tomllib
 from functools import partial
 from pathlib import Path
 
-from hackerrank.question_validation import validate_custom_system_prompt
 from hackerrank.types import Question, QuestionChanges, QuestionType
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
+from hackerrank_manifests.guidelines import (
+    Guideline,
+    ProjectView,
+    View,
+    guideline_changes,
+    render_system_prompt,
+    resolve_view,
+)
 from hackerrank_manifests.manifests import (
     Declaration,
     ExistingQuestion,
     Nonempty,
     PreparedQuestion,
     QuestionManifest,
-    RemoteID,
     TemplateManifest,
     inside,
     prepare_question,
     prepare_starter,
     read_declaration,
-    render_problem_statement,
 )
 from hackerrank_manifests.sync import (
     Publication,
@@ -52,34 +57,6 @@ class SourceConfig(BaseModel):
             "project_upload_timeout_seconds", "project_upload_timeout"
         ),
     )
-
-
-class View(BaseModel):
-    """A rendered question variant with an optional existing ID."""
-
-    model_config = ConfigDict(extra="forbid")
-    language: str
-    name: str
-    question_id: RemoteID | None = None
-    problem_statement: str | None = None
-    workspace: str | None = None
-    system_prompt_files: list[str] = Field(default_factory=list)
-
-
-class ProjectView(BaseModel):
-    """Interviewer notes for an independently declared project."""
-
-    model_config = ConfigDict(extra="forbid")
-    language: str
-    project: str
-
-
-class Guideline(Declaration):
-    """A collection of interviewer-note variants."""
-
-    question_type: QuestionType
-    questions: list[View | ProjectView] = Field(default_factory=list)
-    previews: list[View] = Field(default_factory=list)
 
 
 class Workspace(BaseModel):
@@ -112,27 +89,6 @@ class Source:
         self.guidelines = inside(self.root, config.guideline_directory)
         self.workspace_path = inside(self.root, config.language_workspaces)
         self.variants = VariantPublisher()
-
-    def _prompt(self, files: list[str] | None) -> str | None:
-        if not files:
-            return None
-        paths = [inside(self.root, reference) for reference in files]
-        if len(set(paths)) != len(paths):
-            raise ValueError("Duplicate system prompt file")
-        if any(path.suffix != ".md" for path in paths):
-            raise ValueError("System prompt files must be Markdown files")
-        contents = [path.read_bytes().decode("utf-8") for path in paths]
-        if any(not fragment.strip() for fragment in contents):
-            raise ValueError("System prompt files must contain text")
-        prompt, *following = contents
-        for part in following:
-            if not prompt.endswith(("\n\n", "\n\r\n")):
-                prompt += "\n" if prompt.endswith("\n") else "\n\n"
-            prompt += part
-        validate_custom_system_prompt(
-            question_type=None, custom_system_prompt=prompt
-        )
-        return prompt
 
     def validate(self) -> None:
         """Check source assets and references without a build or account."""
@@ -171,7 +127,7 @@ class Source:
         prompt = (
             None
             if item.question_type is QuestionType.DESIGN
-            else self._prompt(item.system_prompt_files)
+            else render_system_prompt(self.root, item.system_prompt_files)
         )
         return prepare_question(
             path,
@@ -272,7 +228,7 @@ class Source:
         if isinstance(view, ProjectView):
             path = inside(self.root, view.project)
         else:
-            self._prompt(view.system_prompt_files)
+            render_system_prompt(self.root, view.system_prompt_files)
             if question_type is QuestionType.WHITEBOARD:
                 return
             path = inside(self.root, self._workspace(view).starter)
@@ -284,27 +240,8 @@ class Source:
     def _variant(
         self, path: Path, declared_type: QuestionType, view: View | ProjectView
     ) -> QuestionVariant:
-        linked = isinstance(view, ProjectView)
-        if isinstance(view, ProjectView):
-            project_path = inside(self.root, view.project)
-            question = read_declaration(project_path, QuestionManifest)
-            if (
-                question.question_id is None
-                or question.problem_statement is None
-            ):
-                raise ValueError(
-                    f"{project_path}: a linked project requires an ID and a statement"
-                )
-            view = View(
-                language=view.language,
-                name=question.name,
-                question_id=question.question_id,
-                problem_statement=render_problem_statement(
-                    question.problem_statement,
-                    format=question.problem_statement_format,
-                ),
-                system_prompt_files=question.system_prompt_files or [],
-            )
+        view = resolve_view(self.root, view)
+        linked = view.project is not None
         return QuestionVariant(
             source=path,
             variant=view.language,
@@ -371,7 +308,9 @@ class Source:
                 starter_path,
                 root=self.root,
                 declaration=project,
-                custom_system_prompt=self._prompt(view.system_prompt_files),
+                custom_system_prompt=render_system_prompt(
+                    self.root, view.system_prompt_files
+                ),
             )
             return VariantSeed(
                 changes=prepared.changes,
@@ -380,18 +319,13 @@ class Source:
             )
 
         def changes(question: Question) -> QuestionChanges:
-            if question.recommended_duration is None or (
-                view.problem_statement is None
-                and question.problem_statement is None
-            ):
-                raise ValueError(
-                    f"Question {question.id} lacks fields required to update its name and notes"
+            return guideline_changes(
+                question,
+                view=view,
+                notes=notes,
+                prompt=render_system_prompt(
+                    self.root, view.system_prompt_files
                 )
-            return QuestionChanges(
-                name=view.name,
-                internal_notes=notes,
-                problem_statement=view.problem_statement,
-                custom_system_prompt=self._prompt(view.system_prompt_files)
                 if question.supports_custom_system_prompt
                 else None,
             )

@@ -12,15 +12,26 @@ from hackerrank.client import HackerRank
 from hackerrank.exceptions import HackerRankError
 from hackerrank.transports import HTTPX2Transport
 
+from hackerrank_manifests.guidelines import publish_guidelines
+from hackerrank_manifests.inspection import inspect_manifests, inspect_prompt
 from hackerrank_manifests.manifests import (
     QuestionManifest,
+    inside,
     prepare_starter,
     read_declaration,
 )
+from hackerrank_manifests.orphans import report_orphans
 from hackerrank_manifests.project_validation import validate_project
 from hackerrank_manifests.repository import Repository
 from hackerrank_manifests.source import Source, load_config
 from hackerrank_manifests.sync import Shard
+
+
+def _api_token(parser: ArgumentParser) -> str:
+    token = os.environ.get("HACKERRANK_API_TOKEN", "").strip()
+    if not token:
+        parser.error("Set HACKERRANK_API_TOKEN to access the account.")
+    return token
 
 
 def main(argv: Sequence[str] | None = None) -> None:
@@ -59,8 +70,76 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--ready-command",
         help="Shell command whose success confirms the Run command is ready",
     )
+    inspect = commands.add_parser(
+        "inspect", help="Write resolved manifest metadata as JSON"
+    )
+    orphans = commands.add_parser(
+        "orphans", help="Report account records replaced in local manifests"
+    )
+    guidelines = commands.add_parser(
+        "publish-guidelines",
+        help="Update existing questions from generated guidelines",
+    )
+    prompt = commands.add_parser(
+        "prompt", help="Write a manifest's resolved prompts as JSON"
+    )
+    for command in (inspect, orphans, guidelines, prompt):
+        command.add_argument("--root", type=Path, default=Path.cwd())
+    for command in (inspect, orphans):
+        command.add_argument("--source-directory", default=".")
+    inspect.add_argument("--guides")
+    orphans.add_argument("--delete-templates", action="store_true")
+    guidelines.add_argument("--guides", required=True)
+    guidelines.add_argument("--output", required=True, type=Path)
+    prompt.add_argument("manifest")
+    prompt.add_argument("--language")
     arguments = parser.parse_args(argv)
     try:
+        if arguments.command == "inspect":
+            root = arguments.root.resolve(strict=True)
+            index = inspect_manifests(
+                root=root,
+                source=inside(root, arguments.source_directory),
+                guides=inside(root, arguments.guides)
+                if arguments.guides
+                else None,
+            )
+            print(index.model_dump_json())
+            return
+        if arguments.command == "prompt":
+            print(
+                inspect_prompt(
+                    root=arguments.root.resolve(strict=True),
+                    manifest=arguments.manifest,
+                    language=arguments.language,
+                ).model_dump_json()
+            )
+            return
+        if arguments.command == "orphans":
+            root = arguments.root.resolve(strict=True)
+            with HackerRank(api_key=_api_token(parser), retries=3) as client:
+                report_orphans(
+                    client,
+                    root=root,
+                    source=inside(root, arguments.source_directory),
+                    delete_templates=arguments.delete_templates,
+                )
+            return
+        if arguments.command == "publish-guidelines":
+            root = arguments.root.resolve(strict=True)
+            with (
+                HTTPX2Transport() as transport,
+                HackerRank(
+                    api_key=_api_token(parser), transport=transport, retries=2
+                ) as client,
+            ):
+                publish_guidelines(
+                    client,
+                    root=root,
+                    mappings=inside(root, arguments.guides),
+                    output=arguments.output.resolve(),
+                )
+            return
         if arguments.command == "archive":
             path = arguments.manifest
             project = prepare_starter(
@@ -124,9 +203,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             parser.error(
                 "Sharded publishing requires recorded IDs and resolved references"
             )
-        token = os.environ.get("HACKERRANK_API_TOKEN", "").strip()
-        if not token:
-            parser.error("Set HACKERRANK_API_TOKEN to publish.")
+        token = _api_token(parser)
         with ExitStack() as stack:
             transport = None
             if (

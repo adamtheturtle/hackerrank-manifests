@@ -116,6 +116,18 @@ commands in Bash. On POSIX, use ``--ready-command`` to also start Run and
 poll a project-specific shell check until it succeeds or 60 seconds pass.
 Use trusted manifests because their menu commands execute locally.
 
+Use ``inspect --source-directory questions --guides guides`` to read resolved
+question, template, and guideline metadata as JSON. Paths are relative to the
+repository root. The ``prompt`` command returns the composed prompt, its first
+fragment, and the linked starter path for a question or guideline language.
+
+Run ``publish-guidelines --guides guides --output build/notes`` to update the
+metadata and notes of existing questions from generated HTML. Use
+``orphans --source-directory questions`` to report active account records
+whose name matches a declaration and whose ID differs from the recorded ID.
+Pass ``--delete-templates`` only after confirming the reported templates are
+unused. Both commands use ``HACKERRANK_API_TOKEN``.
+
 Custom publishing workflows
 ---------------------------
 

@@ -1,0 +1,205 @@
+"""Verify the shared metadata commands with synthetic manifests."""
+
+import json
+from pathlib import Path
+from unittest.mock import MagicMock
+
+import pytest
+from hackerrank.client import HackerRank
+from hackerrank.types import InterviewTemplate, Question, QuestionChanges
+
+from hackerrank_manifests.cli import main
+from hackerrank_manifests.guidelines import publish_guidelines
+from hackerrank_manifests.orphans import report_orphans
+
+
+@pytest.fixture
+def tree(tmp_path: Path) -> Path:
+    files = {
+        "projects/hackerrank-question.yml": """\
+version: 1
+question_id: '13'
+name: Example
+question_type: fullstack
+problem_statement: Build it.
+recommended_duration: 30
+system_prompt_files: [prompts/base.md, prompts/hints.md]
+""",
+        "projects/hackerrank-interview-template.yml": """\
+version: 1
+template_id: '42'
+name: Example template
+questions: [guides/guide-interviewer-guideline.yml]
+""",
+        "guides/guide-interviewer-guideline.yml": """\
+version: 1
+question_type: fullstack
+questions:
+  - language: python
+    project: projects/hackerrank-question.yml
+previews:
+  - language: java
+    name: Preview
+""",
+        "output/guide/python.html": "<p>Example guidance.</p>",
+        "prompts/base.md": "Base.\n",
+        "prompts/hints.md": "Use examples.\r\n",
+    }
+    for name, content in files.items():
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content.encode())
+    return tmp_path
+
+
+@pytest.fixture
+def client() -> MagicMock:
+    with HackerRank(api_key="synthetic") as sdk:
+        return MagicMock(spec=sdk)
+
+
+def test_inspect_includes_linked_identity_and_previews(
+    tree: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    main(
+        [
+            "inspect",
+            "--root",
+            str(tree),
+            "--source-directory",
+            "projects",
+            "--guides",
+            "guides",
+        ]
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert (
+        result["templates"]["projects/hackerrank-interview-template.yml"][
+            "name"
+        ]
+        == "Example template"
+    )
+    guide = result["guidelines"]["guides/guide-interviewer-guideline.yml"]
+    assert guide["questions"][0]["question_id"] == "13"
+    assert (
+        guide["questions"][0]["project"] == "projects/hackerrank-question.yml"
+    )
+    assert guide["previews"][0]["name"] == "Preview"
+
+
+def test_prompt_uses_selected_variant_and_preserves_fragment_bytes(
+    tree: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    main(
+        [
+            "prompt",
+            "--root",
+            str(tree),
+            "guides/guide-interviewer-guideline.yml",
+            "--language",
+            "python",
+        ]
+    )
+    assert json.loads(capsys.readouterr().out) == {
+        "baseline": "Base.\n",
+        "prompt": "Base.\n\nUse examples.\r\n",
+        "project": "projects/hackerrank-question.yml",
+    }
+
+
+@pytest.mark.parametrize("question_type", ["code", "fullstack"])
+def test_publish_guidelines_updates_existing_metadata_only(
+    tree: Path, client: MagicMock, question_type: str
+) -> None:
+    client.questions.get.return_value = Question(
+        id="13",
+        name="Example",
+        type=question_type,
+        status="active",
+        recommended_duration=30,
+        problem_statement="Build it.",
+    )
+    publish_guidelines(
+        client, root=tree, mappings=tree / "guides", output=tree / "output"
+    )
+    client.questions.update_metadata.assert_called_once_with(
+        question_id="13",
+        changes=QuestionChanges(
+            name="Example",
+            problem_statement="Build it.",
+            internal_notes="<p>Example guidance.</p>",
+            custom_system_prompt="Base.\n\nUse examples.\r\n"
+            if question_type == "fullstack"
+            else None,
+        ),
+    )
+    client.questions.upload_project_zip.assert_not_called()
+    client.interview_templates.update.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("views", "error"),
+    [
+        ("", "requires questions or previews"),
+        (
+            "previews: [{language: java, name: One}, {language: java, name: Two}]\n",
+            "Duplicate interviewer guideline language",
+        ),
+    ],
+)
+def test_inspect_rejects_empty_or_ambiguous_mappings(
+    tree: Path, capsys: pytest.CaptureFixture[str], views: str, error: str
+) -> None:
+    (tree / "guides/guide-interviewer-guideline.yml").write_text(
+        "version: 1\nquestion_type: code\n" + views, encoding="utf-8"
+    )
+    with pytest.raises(SystemExit) as failure:
+        main(
+            [
+                "inspect",
+                "--root",
+                str(tree),
+                "--source-directory",
+                "projects",
+                "--guides",
+                "guides",
+            ]
+        )
+    assert failure.value.code == 1
+    assert error in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("delete_templates", [False, True])
+def test_orphans_ignores_managed_and_unrelated_records(
+    tree: Path,
+    client: MagicMock,
+    capsys: pytest.CaptureFixture[str],
+    delete_templates: bool,
+) -> None:
+    client.questions.iter_all.return_value = [
+        Question(id="13", name="Example", type="fullstack", status="active"),
+        Question(id="14", name="Example", type="fullstack", status="active"),
+        Question(id="15", name="Other", type="fullstack", status="active"),
+    ]
+    client.interview_templates.iter_all.return_value = [
+        InterviewTemplate(id="42", name="Example template"),
+        InterviewTemplate(id="43", name="Example template"),
+    ]
+    report_orphans(
+        client,
+        root=tree,
+        source=tree / "projects",
+        delete_templates=delete_templates,
+    )
+    client.questions.iter_all.assert_called_once_with(status="active")
+    output = capsys.readouterr().out
+    assert "Orphan question 14: Example" in output
+    assert "Orphan question 13:" not in output
+    assert "Orphan question 15:" not in output
+    if delete_templates:
+        client.interview_templates.delete.assert_called_once_with(
+            template_id="43"
+        )
+    else:
+        assert "Orphan interview template 43:" in output
+        client.interview_templates.delete.assert_not_called()
