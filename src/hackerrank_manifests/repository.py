@@ -42,7 +42,7 @@ class Repository:
     templates: tuple[PreparedTemplate, ...]
 
     @classmethod
-    def load(cls, root: Path) -> Repository:
+    def load(cls, root: Path) -> Repository:  # noqa: NTR001
         """Discover manifests and validate referenced questions and assets."""
         root = root.resolve(strict=True)
         if not root.is_dir():

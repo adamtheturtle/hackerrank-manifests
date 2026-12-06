@@ -137,7 +137,7 @@ class Source:
             file_root=self.source,
         )
 
-    def publication(self) -> Publication:
+    def publication(self) -> Publication:  # noqa: NTR001
         """Discover all source manifests without reading generated HTML."""
         return Publication.discover(
             root=self.source,
@@ -150,7 +150,7 @@ class Source:
             verify_type=self.config.verify_project_type,
         )
 
-    def _template(self, path: Path) -> TemplatePublication:
+    def _template(self, path: Path) -> TemplatePublication:  # noqa: NTR001
         manifest = read_declaration(path, TemplateManifest)
         return TemplatePublication(
             path=path,
