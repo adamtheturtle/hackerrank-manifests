@@ -92,6 +92,9 @@ by name. Link a project using ``language`` and ``project`` in a question
 entry. The generated HTML lives at ``<mapping-stem>/<language>.html``
 under the guideline directory, with the ``-interviewer-guideline`` suffix
 removed. A workspace supplies a starter manifest and a code-editor language.
+Set ``problem_statement`` on each variant that needs to be created without a
+project starter. A variant with a project starter can use the statement in
+that starter's manifest.
 
 Run ``sync --config publishing.toml --check-sharding`` to print the
 sharding decision without credentials or generated HTML. Run

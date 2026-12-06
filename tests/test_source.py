@@ -135,6 +135,41 @@ problem_statement_file: ../statement.html
     )
 
 
+def test_bootstrap_generated_whiteboard_question(tree: Path) -> None:
+    (tree / "guide-interviewer-guideline.yml").write_text(
+        """\
+version: 1
+question_type: whiteboard
+previews:
+  - language: general
+    name: Discussion
+    problem_statement: Describe your design.
+""",
+        encoding="utf-8",
+    )
+    current = Question(
+        id="35",
+        name="Discussion",
+        type="whiteboard",
+        status="active",
+        recommended_duration=60,
+        problem_statement="Describe your design.",
+    )
+    with HackerRank(api_key="synthetic") as sdk:
+        client = MagicMock(spec=sdk)
+    client.questions.iter_all.return_value = []
+    client.questions.create.return_value = current
+    client.questions.wait_until_readable.return_value = current
+    Source(
+        root=tree, config=load_config(tree / "settings.toml")
+    ).publication().publish(client, create_missing=True)
+
+    assert (
+        client.questions.create.call_args.kwargs["problem_statement"]
+        == "Describe your design."
+    )
+
+
 def test_bootstrap_generated_project_with_workspace_and_prompt(
     tree: Path,
 ) -> None:

@@ -42,9 +42,6 @@ class SourceConfig(BaseModel):
     guideline_directory: str
     language_workspaces: str
     base_system_prompt: str
-    default_problem_statement: str = (
-        "The interviewer will provide the exercise."
-    )
     adopt_questions_by_name: bool = True
     verify_project_type: bool = True
     project_upload_timeout_seconds: float | None = Field(
@@ -286,8 +283,7 @@ class Source:
                 return VariantSeed(
                     changes=QuestionChanges(
                         name=view.name,
-                        problem_statement=view.problem_statement
-                        or self.config.default_problem_statement,
+                        problem_statement=view.problem_statement,
                         recommended_duration=60,
                         score=100.0,
                         languages=[workspace.code_language]
