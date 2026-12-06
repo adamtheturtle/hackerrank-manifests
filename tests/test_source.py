@@ -1,0 +1,187 @@
+"""Exercise the CLI source configuration with generated content."""
+
+from pathlib import Path
+from unittest.mock import MagicMock
+
+import pytest
+from hackerrank.client import HackerRank
+from hackerrank.types import Question, QuestionChanges
+
+from hackerrank_manifests.cli import main
+from hackerrank_manifests.source import Source, load_config
+from hackerrank_manifests.sync import Shard
+
+
+@pytest.fixture
+def tree(tmp_path: Path) -> Path:
+    """A source tree with a generated question and an opaque template role."""
+    files = {
+        "settings.toml": """
+source_directory = "questions"
+guideline_directory = "build/notes"
+language_workspaces = "questions/workspaces.yml"
+base_system_prompt = "prompts/base.md"
+""",
+        "prompts/base.md": "Base instructions.\n",
+        "prompts/extra.md": "Use examples.\r\n",
+        "questions/hackerrank-interview-template.yml": """
+version: 1
+template_id: '91'
+name: Discussion
+role_id: role-example
+questions: [guide-interviewer-guideline.yml]
+""",
+        "guide-interviewer-guideline.yml": """
+version: 1
+question_type: whiteboard
+questions:
+  - {language: general, name: Discussion, question_id: '35'}
+""",
+        "build/notes/guide/general.html": "<p>Example guidance.</p>",
+    }
+    for name, content in files.items():
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content.encode("utf-8"))
+    return tmp_path
+
+
+def test_check_sharding_without_built_notes(
+    tree: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tree / "build/notes/guide/general.html").unlink()
+    main(
+        [
+            "sync",
+            str(tree),
+            "--config",
+            str(tree / "settings.toml"),
+            "--check-sharding",
+        ]
+    )
+    assert capsys.readouterr().out == "true\n"
+
+
+def test_publish_generated_notes_in_question_phase(tree: Path) -> None:
+    source = Source(root=tree, config=load_config(tree / "settings.toml"))
+    with HackerRank(api_key="synthetic") as sdk:
+        client = MagicMock(spec=sdk)
+    client.questions.get.return_value = Question(
+        id="35",
+        name="Discussion",
+        type="whiteboard",
+        status="active",
+        recommended_duration=30,
+        problem_statement="Discuss.",
+    )
+    source.publication().publish(client)
+    client.questions.update_metadata.assert_called_once_with(
+        question_id="35",
+        changes=QuestionChanges(
+            name="Discussion", internal_notes="<p>Example guidance.</p>"
+        ),
+    )
+    client.interview_templates.update.assert_called_once_with(
+        template_id="91",
+        name="Discussion",
+        role_id="role-example",
+        scorecard_id=None,
+    )
+    client.interview_templates.reconcile_question_order.assert_called_once_with(
+        template_id="91",
+        question_ids=[35],
+    )
+
+
+def test_option_question_can_share_html_within_the_source_tree(
+    tree: Path,
+) -> None:
+    (tree / "questions/hackerrank-interview-template.yml").unlink()
+    question = tree / "questions/option/hackerrank-question.yml"
+    question.parent.mkdir()
+    (tree / "questions/statement.html").write_bytes(b"<p>Design it.</p>\r\n")
+    question.write_text(
+        """\
+version: 1
+question_id: '35'
+name: Design
+question_type: design
+languages: [html]
+recommended_duration: 30
+problem_statement_file: ../statement.html
+""",
+        encoding="utf-8",
+    )
+    source = Source(root=tree, config=load_config(tree / "settings.toml"))
+    with HackerRank(api_key="synthetic") as sdk:
+        client = MagicMock(spec=sdk)
+    source.publication().publish(client, shard=Shard(index=1, count=2))
+    assert (
+        client.questions.update_metadata.call_args_list[0]
+        .kwargs["changes"]
+        .problem_statement
+        == "<p>Design it.</p>\r\n"
+    )
+
+
+def test_bootstrap_generated_project_with_workspace_and_prompt(
+    tree: Path,
+) -> None:
+    (tree / "guide-interviewer-guideline.yml").write_text(
+        """\
+version: 1
+question_type: fullstack
+previews:
+  - language: general
+    name: Discussion
+    system_prompt_files: [prompts/base.md, prompts/extra.md]
+""",
+        encoding="utf-8",
+    )
+    (tree / "questions/workspaces.yml").write_text(
+        "version: 1\nlanguages: {general: {starter: project/starter.yml, code_language: python3}}\n",
+        encoding="utf-8",
+    )
+    project = tree / "project"
+    project.mkdir()
+    (project / "app.py").write_bytes(b"pass\n")
+    (project / "starter.yml").write_text(
+        """\
+version: 1
+question_type: fullstack
+name: Starter
+problem_statement: Build it.
+recommended_duration: 30
+environment_name: Python
+archive_files: [app.py]
+""",
+        encoding="utf-8",
+    )
+    current = Question(
+        id="35",
+        name="Discussion",
+        type="fullstack",
+        status="active",
+        recommended_duration=30,
+        problem_statement="Build it.",
+    )
+    with HackerRank(api_key="synthetic") as sdk:
+        client = MagicMock(spec=sdk)
+    client.questions.iter_all.return_value = []
+    client.questions.create.return_value = current
+    client.questions.wait_until_readable.return_value = current
+    client.environments.get_by_name.return_value.id = 7
+    Source(
+        root=tree, config=load_config(tree / "settings.toml")
+    ).publication().publish(client, create_missing=True)
+    assert (
+        client.questions.create.call_args.kwargs["custom_system_prompt"]
+        == "Base instructions.\n\nUse examples.\r\n"
+    )
+    assert client.questions.upload_project_zip.call_count == 2
+    assert (
+        client.questions.update_metadata.call_args.kwargs[
+            "changes"
+        ].internal_notes
+        == "<p>Example guidance.</p>"
+    )

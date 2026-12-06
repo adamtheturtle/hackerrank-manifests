@@ -35,7 +35,7 @@ class Scoring(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     command: Nonempty
-    files: list[Nonempty]
+    files: list[Nonempty] = Field(default_factory=list)
 
 
 class Configuration(BaseModel):
@@ -90,7 +90,7 @@ class TemplateManifest(Declaration):
 
     template_id: RemoteID | None = None
     name: Nonempty
-    role_id: RemoteID | None = None
+    role_id: Nonempty | None = None
     scorecard_id: int | None = None
     questions: Annotated[
         list[Nonempty | ExistingQuestion], Field(min_length=1)
@@ -227,12 +227,23 @@ def render_problem_statement(
     return statement
 
 
+def _source_asset(directory: Path, reference: str, *, root: Path) -> Path:
+    relative = Path(reference)
+    path = (directory / relative).resolve()
+    if relative.anchor or not path.is_relative_to(root.resolve()):
+        raise ValueError(
+            f"Expected a relative file inside {root}: {reference!r}"
+        )
+    return path
+
+
 def prepare_question(
     path: Path,
     *,
     root: Path,
     declaration: QuestionManifest | None = None,
     custom_system_prompt: str | None = None,
+    file_root: Path | None = None,
 ) -> PreparedQuestion:
     """Resolve local content and prepare metadata without contacting HackerRank."""
     item = (
@@ -247,7 +258,11 @@ def prepare_question(
                 f"{path}: choose problem_statement or problem_statement_file"
             )
         statement = (
-            inside(path.parent, item.problem_statement_file)
+            _source_asset(
+                path.parent,
+                item.problem_statement_file,
+                root=file_root or path.parent,
+            )
             .read_bytes()
             .decode("utf-8")
         )
@@ -273,7 +288,13 @@ def prepare_question(
             else root
         )
         notes = (
-            inside(notes_root, item.internal_notes_file)
+            _source_asset(
+                notes_root,
+                item.internal_notes_file,
+                root=(file_root or notes_root)
+                if notes_root == path.parent
+                else notes_root,
+            )
             .read_bytes()
             .decode("utf-8")
         )

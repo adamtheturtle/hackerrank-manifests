@@ -169,3 +169,11 @@ def test_render_problem_statement_treats_raw_html_as_text() -> None:
         render_problem_statement(text, format="markdown")
         == "<p><strong>Example</strong> &lt;b&gt;HTML&lt;/b&gt;</p>"
     )
+
+
+def test_archive_command_outputs_zip(
+    declaration: Path, capsysbinary: pytest.CaptureFixture[bytes]
+) -> None:
+    main(["archive", str(declaration / "greeting/hackerrank-question.yml")])
+    with ZipFile(BytesIO(capsysbinary.readouterr().out)) as archive:
+        assert set(archive.namelist()) == {"app.py", "hackerrank.yml"}

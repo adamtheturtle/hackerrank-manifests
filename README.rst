@@ -70,6 +70,35 @@ pass their own ``hackerrank.client.HackerRank`` instance to ``publish()``.
 For a custom manifest format, use the prepared question and template
 operations in ``hackerrank_manifests.publishing`` directly.
 
+Configured source trees
+-----------------------
+
+Use ``hackerrank-manifests sync --config publishing.toml`` with a TOML file
+containing these repository-relative paths:
+
+.. code-block:: toml
+
+   source_directory = "questions"
+   guideline_directory = "build/notes"
+   language_workspaces = "questions/workspaces.yml"
+   base_system_prompt = "prompts/base.md"
+
+Templates can refer to a ``*-interviewer-guideline.yml`` mapping with
+``question_type``, ``questions`` with recorded IDs, and ``previews`` resolved
+by name. Link a project using ``language`` and ``project`` in a question
+entry. The generated HTML lives at ``<mapping-stem>/<language>.html``
+under the guideline directory, with the ``-interviewer-guideline`` suffix
+removed. A workspace supplies a starter manifest and a code-editor language.
+
+Run ``sync --config publishing.toml --check-sharding`` to print the
+sharding decision without credentials or generated HTML. Run
+``--question-shard INDEX COUNT`` in parallel, then ``--templates-only``.
+Use serial ``--create-missing`` when question or template identities need
+to be recorded.
+
+Run ``hackerrank-manifests archive <question-manifest>`` to write the same
+configured starter ZIP to standard output without credentials.
+
 Custom publishing workflows
 ---------------------------
 
@@ -103,7 +132,7 @@ publication.
      contents: read
    jobs:
      manifests:
-       uses: adamtheturtle/hackerrank-manifests/.github/workflows/manifests.yml@2026.12.4.5
+       uses: adamtheturtle/hackerrank-manifests/.github/workflows/manifests.yml@2026.12.6
        with:
          directory: interviews
          publish: ${{ github.event_name == 'push' }}
