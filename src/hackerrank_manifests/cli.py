@@ -1,6 +1,7 @@
 """Command-line entry point for validating and publishing a repository."""
 
 import os
+import subprocess
 import sys
 from argparse import ArgumentParser
 from collections.abc import Sequence
@@ -16,6 +17,7 @@ from hackerrank_manifests.manifests import (
     prepare_starter,
     read_declaration,
 )
+from hackerrank_manifests.project_validation import validate_project
 from hackerrank_manifests.repository import Repository
 from hackerrank_manifests.source import Source, load_config
 from hackerrank_manifests.sync import Shard
@@ -49,6 +51,14 @@ def main(argv: Sequence[str] | None = None) -> None:
         "archive", help="Write one configured starter ZIP to standard output"
     )
     archive.add_argument("manifest", type=Path)
+    project = commands.add_parser(
+        "validate-project", help="Run the menu commands from a starter archive"
+    )
+    project.add_argument("manifest", type=Path)
+    project.add_argument(
+        "--ready-command",
+        help="Shell command whose success confirms the Run command is ready",
+    )
     arguments = parser.parse_args(argv)
     try:
         if arguments.command == "archive":
@@ -65,6 +75,11 @@ def main(argv: Sequence[str] | None = None) -> None:
             repository = Repository.load(arguments.root)
             print(
                 f"Validated {len(repository.questions)} questions and {len(repository.templates)} templates."
+            )
+            return
+        if arguments.command == "validate-project":
+            validate_project(
+                arguments.manifest, ready_command=arguments.ready_command
             )
             return
 
@@ -131,6 +146,11 @@ def main(argv: Sequence[str] | None = None) -> None:
                     shard=shard,
                     templates_only=arguments.templates_only,
                 )
+    except subprocess.CalledProcessError as error:
+        parser.exit(
+            1,
+            f"HackerRank menu command failed with status {error.returncode}.\n",
+        )
     except HackerRankError as error:
         parser.exit(
             1, f"HackerRank request failed (HTTP {error.status_code}).\n"

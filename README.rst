@@ -107,6 +107,12 @@ to be recorded.
 Run ``hackerrank-manifests archive <question-manifest>`` to write the same
 configured starter ZIP to standard output without credentials.
 
+Run ``hackerrank-manifests validate-project <question-manifest>`` to extract
+that archive to a temporary directory and execute its Install and Test
+commands in Bash. On POSIX, use ``--ready-command`` to also start Run and
+poll a project-specific shell check until it succeeds or 60 seconds pass.
+Use trusted manifests because their menu commands execute locally.
+
 Custom publishing workflows
 ---------------------------
 

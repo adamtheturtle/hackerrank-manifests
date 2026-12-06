@@ -1,0 +1,63 @@
+"""Verify that the command validates the actual starter layout."""
+
+import os
+from pathlib import Path
+
+import pytest
+
+from hackerrank_manifests.cli import main
+
+pytestmark = pytest.mark.skipif(os.name != "posix", reason="Uses POSIX Bash")
+
+
+@pytest.fixture
+def manifest(tmp_path: Path) -> Path:
+    (tmp_path / "source.txt").write_text("candidate starter", encoding="utf-8")
+    (tmp_path / "excluded.txt").touch()
+    path = tmp_path / "hackerrank-question.yml"
+    path.write_text(
+        """\
+version: 1
+question_type: fullstack
+name: Example
+recommended_duration: 30
+archive_files: [source.txt]
+configuration:
+  has_webserver: true
+  menu:
+    install: test -f hackerrank.yml && touch installed
+    test: test -f installed && test -f source.txt && test ! -f excluded.txt
+    run: touch ready && exec sleep 60
+""",
+        encoding="utf-8",
+    )
+    return path
+
+
+def test_validate_project_runs_in_uploaded_archive(
+    manifest: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    main(
+        [
+            "validate-project",
+            str(manifest),
+            "--ready-command",
+            "test -f ready",
+        ]
+    )
+    assert "HackerRank Run is ready" in capsys.readouterr().out
+    assert not (manifest.parent / "installed").exists()
+
+
+def test_validate_project_reports_menu_failure(
+    manifest: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    text = manifest.read_text(encoding="utf-8").replace(
+        "test: test -f installed && test -f source.txt && test ! -f excluded.txt",
+        "test: exit 23",
+    )
+    manifest.write_text(text, encoding="utf-8")
+    with pytest.raises(SystemExit) as error:
+        main(["validate-project", str(manifest)])
+    assert error.value.code == 1
+    assert "menu command failed with status 23" in capsys.readouterr().err
