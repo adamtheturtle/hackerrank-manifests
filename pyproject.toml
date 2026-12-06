@@ -24,7 +24,7 @@ dev = [
   "no-tuple-returns==2026.12.6",
   "actionlint-py==1.7.12.25",
   "check-wheel-contents==0.6.3",
-  "prek==0.5.11",
+  "prek==0.6.0",
   "pytest==9.2.0",
   "ruff==0.17.6",
   "ty==0.0.107",
