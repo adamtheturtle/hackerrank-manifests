@@ -61,6 +61,88 @@ def test_check_sharding_without_built_notes(
     assert capsys.readouterr().out == "true\n"
 
 
+def test_validate_source_without_built_notes(
+    tree: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tree / "build/notes/guide/general.html").unlink()
+    main(["validate", str(tree), "--config", str(tree / "settings.toml")])
+    assert (
+        "Validated HackerRank question declarations" in capsys.readouterr().out
+    )
+
+
+@pytest.mark.parametrize(
+    ("reference", "error"),
+    [
+        ("questions/missing/hackerrank-question.yml", "missing"),
+        (
+            "../outside/hackerrank-question.yml",
+            "Expected a repository-relative path",
+        ),
+        (
+            "guide-interviewer-guideline.yml",
+            "Unknown language workspace: general",
+        ),
+    ],
+)
+def test_validate_source_reports_bad_references(
+    tree: Path, reference: str, error: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    template = tree / "questions/hackerrank-interview-template.yml"
+    template.write_text(
+        f"version: 1\nname: Example\nquestions: [{reference}]\n",
+        encoding="utf-8",
+    )
+    guide = tree / "guide-interviewer-guideline.yml"
+    guide.write_text(
+        guide.read_text(encoding="utf-8").replace("whiteboard", "code"),
+        encoding="utf-8",
+    )
+    (tree / "questions/workspaces.yml").write_text(
+        "version: 1\nlanguages: {}\n", encoding="utf-8"
+    )
+    with pytest.raises(SystemExit) as failure:
+        main(["validate", str(tree), "--config", str(tree / "settings.toml")])
+    assert failure.value.code == 1
+    assert error in capsys.readouterr().err
+
+
+def test_validate_source_reports_invalid_question_assets(
+    tree: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    design = tree / "questions/design"
+    design.mkdir()
+    (design / "hackerrank-question.yml").write_text(
+        """\
+version: 1
+name: Design
+question_type: design
+recommended_duration: 30
+problem_statement_file: missing.html
+""",
+        encoding="utf-8",
+    )
+    project = tree / "questions/project"
+    project.mkdir()
+    (project / "hackerrank-question.yml").write_text(
+        """\
+version: 1
+name: Project
+question_type: fullstack
+recommended_duration: 30
+problem_statement: Build it.
+archive_files: [missing.py]
+""",
+        encoding="utf-8",
+    )
+    with pytest.raises(SystemExit) as failure:
+        main(["validate", str(tree), "--config", str(tree / "settings.toml")])
+    assert failure.value.code == 1
+    errors = capsys.readouterr().err
+    assert "missing.html" in errors
+    assert "missing.py" in errors
+
+
 @pytest.mark.parametrize(
     "key", ["project_upload_timeout_seconds", "project_upload_timeout"]
 )

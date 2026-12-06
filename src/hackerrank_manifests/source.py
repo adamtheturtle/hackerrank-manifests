@@ -6,12 +6,14 @@ import tomllib
 from functools import partial
 from pathlib import Path
 
+from hackerrank.question_validation import validate_custom_system_prompt
 from hackerrank.types import Question, QuestionChanges, QuestionType
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
 from hackerrank_manifests.manifests import (
     Declaration,
     ExistingQuestion,
+    Nonempty,
     PreparedQuestion,
     QuestionManifest,
     RemoteID,
@@ -84,8 +86,8 @@ class Workspace(BaseModel):
     """A language identifier and reusable starter."""
 
     model_config = ConfigDict(extra="forbid")
-    starter: str
-    code_language: str
+    starter: Nonempty
+    code_language: Nonempty
 
 
 class Workspaces(Declaration):
@@ -127,7 +129,42 @@ class Source:
             if not prompt.endswith(("\n\n", "\n\r\n")):
                 prompt += "\n" if prompt.endswith("\n") else "\n\n"
             prompt += part
+        validate_custom_system_prompt(
+            question_type=None, custom_system_prompt=prompt
+        )
         return prompt
+
+    def validate(self) -> None:
+        """Check source assets and references without a build or account."""
+        if not self.source.is_dir():
+            raise ValueError(f"Expected a source directory: {self.source}")
+        errors: list[str] = []
+        checked_questions: dict[Path, bool] = {}
+        for path in sorted(self.source.rglob("hackerrank-question.yml")):
+            try:
+                resolved = inside(
+                    self.source, path.relative_to(self.source).as_posix()
+                )
+                checked_questions[resolved] = (
+                    self._question(resolved).archive is not None
+                )
+            except (OSError, ValueError) as error:
+                errors.append(f"{path}: {error}")
+        for path in sorted(
+            self.source.rglob("hackerrank-interview-template*.yml")
+        ):
+            try:
+                template = inside(
+                    self.source, path.relative_to(self.source).as_posix()
+                )
+                self._references(
+                    read_declaration(template, TemplateManifest),
+                    checked_questions=checked_questions,
+                )
+            except (OSError, ValueError) as error:
+                errors.append(f"{path}: {error}")
+        if errors:
+            raise ValueError("\n".join(errors))
 
     def _question(self, path: Path) -> PreparedQuestion:
         item = read_declaration(path, QuestionManifest)
@@ -169,7 +206,12 @@ class Source:
             questions=partial(self._references, manifest),
         )
 
-    def _references(self, manifest: TemplateManifest) -> TemplateQuestions:
+    def _references(
+        self,
+        manifest: TemplateManifest,
+        *,
+        checked_questions: dict[Path, bool] | None = None,
+    ) -> TemplateQuestions:
         projects: list[Path] = []
         missing: list[Path] = []
         entries: list[int | QuestionVariant] = []
@@ -184,11 +226,22 @@ class Source:
             seen.add(path)
             if path.name.endswith("-interviewer-guideline.yml"):
                 guide = read_declaration(path, Guideline)
-                entries.extend(
-                    self._variant(path, guide.question_type, view)
-                    for view in [*guide.questions, *guide.previews]
-                )
+                for view in [*guide.questions, *guide.previews]:
+                    if checked_questions is not None:
+                        self._validate_view(
+                            view, guide.question_type, checked_questions
+                        )
+                    entries.append(
+                        self._variant(path, guide.question_type, view)
+                    )
             else:
+                if (
+                    checked_questions is not None
+                    and path not in checked_questions
+                ):
+                    checked_questions[path] = (
+                        self._question(path).archive is not None
+                    )
                 projects.append(path)
                 question = read_declaration(path, QuestionManifest)
                 if question.question_id is None:
@@ -201,6 +254,32 @@ class Source:
             entries=entries,
             publisher=self.variants,
         )
+
+    def _workspace(self, view: View) -> Workspace:
+        key = view.workspace or view.language
+        workspaces = read_declaration(self.workspace_path, Workspaces)
+        try:
+            return workspaces.languages[key]
+        except KeyError as error:
+            raise ValueError(f"Unknown language workspace: {key}") from error
+
+    def _validate_view(
+        self,
+        view: View | ProjectView,
+        question_type: QuestionType,
+        checked_questions: dict[Path, bool],
+    ) -> None:
+        if isinstance(view, ProjectView):
+            path = inside(self.root, view.project)
+        else:
+            self._prompt(view.system_prompt_files)
+            if question_type is QuestionType.WHITEBOARD:
+                return
+            path = inside(self.root, self._workspace(view).starter)
+        if path not in checked_questions:
+            checked_questions[path] = self._question(path).archive is not None
+        if isinstance(view, View) and not checked_questions[path]:
+            raise ValueError(f"{path}: workspace starter has no archive")
 
     def _variant(
         self, path: Path, declared_type: QuestionType, view: View | ProjectView
@@ -254,9 +333,7 @@ class Source:
         question_type = self._variant_type(declared_type, current, linked)
         workspace = None
         if not linked and question_type is not QuestionType.WHITEBOARD:
-            workspace = read_declaration(
-                self.workspace_path, Workspaces
-            ).languages[view.workspace or view.language]
+            workspace = self._workspace(view)
         starter_path = (
             inside(self.root, workspace.starter)
             if workspace is not None

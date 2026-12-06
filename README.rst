@@ -104,6 +104,9 @@ sharding decision without credentials or generated HTML. Run
 Use serial ``--create-missing`` when question or template identities need
 to be recorded.
 
+Run ``validate --config publishing.toml`` to check the source manifests,
+archives, prompts, template references, and workspace starters offline.
+
 Run ``hackerrank-manifests archive <question-manifest>`` to write the same
 configured starter ZIP to standard output without credentials.
 

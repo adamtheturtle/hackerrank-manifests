@@ -33,13 +33,13 @@ def main(argv: Sequence[str] | None = None) -> None:
     sync = commands.add_parser("sync", help="Publish declared content")
     for command in (validate, sync):
         command.add_argument("root", nargs="?", type=Path, default=Path.cwd())
+        command.add_argument(
+            "--config", type=Path, help="Settings for a generated source tree"
+        )
     sync.add_argument(
         "--create-missing",
         action="store_true",
         help="Create missing records and write IDs to YAML",
-    )
-    sync.add_argument(
-        "--config", type=Path, help="Settings for a generated source tree"
     )
     modes = sync.add_mutually_exclusive_group()
     modes.add_argument("--check-sharding", action="store_true")
@@ -71,12 +71,6 @@ def main(argv: Sequence[str] | None = None) -> None:
                 raise ValueError(f"{path}: no starter archive is declared")
             sys.stdout.buffer.write(project.archive.content)
             return
-        if arguments.command == "validate":
-            repository = Repository.load(arguments.root)
-            print(
-                f"Validated {len(repository.questions)} questions and {len(repository.templates)} templates."
-            )
-            return
         if arguments.command == "validate-project":
             validate_project(
                 arguments.manifest, ready_command=arguments.ready_command
@@ -88,6 +82,18 @@ def main(argv: Sequence[str] | None = None) -> None:
             if arguments.config is not None
             else None
         )
+        if arguments.command == "validate":
+            if config is None:
+                repository = Repository.load(arguments.root)
+                print(
+                    f"Validated {len(repository.questions)} questions and {len(repository.templates)} templates."
+                )
+            else:
+                Source(root=arguments.root, config=config).validate()
+                print(
+                    "Validated HackerRank question declarations and template references"
+                )
+            return
         publication = (
             Source(root=arguments.root, config=config).publication()
             if config is not None
