@@ -41,7 +41,6 @@ class SourceConfig(BaseModel):
     source_directory: str
     guideline_directory: str
     language_workspaces: str
-    base_system_prompt: str
     adopt_questions_by_name: bool = True
     verify_project_type: bool = True
     project_upload_timeout_seconds: float | None = Field(
@@ -112,22 +111,14 @@ class Source:
         self.workspace_path = inside(self.root, config.language_workspaces)
         self.variants = VariantPublisher()
 
-    def _prompt(self, files: list[str] | None) -> str:
-        base = self.config.base_system_prompt
-        references = files or [base]
-        if references[0] != base:
-            raise ValueError(f"system_prompt_files must start with {base}")
-        directory = inside(self.root, base).parent
-        paths = [inside(self.root, reference) for reference in references]
+    def _prompt(self, files: list[str] | None) -> str | None:
+        if not files:
+            return None
+        paths = [inside(self.root, reference) for reference in files]
         if len(set(paths)) != len(paths):
             raise ValueError("Duplicate system prompt file")
-        if any(
-            path.suffix != ".md" or not path.is_relative_to(directory)
-            for path in paths
-        ):
-            raise ValueError(
-                f"System prompt files must be Markdown files inside {directory}"
-            )
+        if any(path.suffix != ".md" for path in paths):
+            raise ValueError("System prompt files must be Markdown files")
         contents = [path.read_bytes().decode("utf-8") for path in paths]
         if any(not fragment.strip() for fragment in contents):
             raise ValueError("System prompt files must contain text")
@@ -296,6 +287,7 @@ class Source:
                     "name": view.name,
                     "problem_statement": view.problem_statement
                     or starter.problem_statement,
+                    "system_prompt_files": view.system_prompt_files or None,
                 }
             )
             prepared = prepare_question(

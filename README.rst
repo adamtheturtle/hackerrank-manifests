@@ -81,7 +81,6 @@ containing these repository-relative paths:
    source_directory = "questions"
    guideline_directory = "build/notes"
    language_workspaces = "questions/workspaces.yml"
-   base_system_prompt = "prompts/base.md"
 
 Set ``project_upload_timeout_seconds`` to override the SDK timeout for
 uploading project ZIP files.
@@ -95,6 +94,9 @@ removed. A workspace supplies a starter manifest and a code-editor language.
 Set ``problem_statement`` on each variant that needs to be created without a
 project starter. A variant with a project starter can use the statement in
 that starter's manifest.
+List ``system_prompt_files`` on each question or variant that needs a system
+prompt. Paths are relative to the repository and fragments are read in the
+order declared.
 
 Run ``sync --config publishing.toml --check-sharding`` to print the
 sharding decision without credentials or generated HTML. Run

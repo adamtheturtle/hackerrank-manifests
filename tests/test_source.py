@@ -20,7 +20,6 @@ def tree(tmp_path: Path) -> Path:
 source_directory = "questions"
 guideline_directory = "build/notes"
 language_workspaces = "questions/workspaces.yml"
-base_system_prompt = "prompts/base.md"
 """,
         "prompts/base.md": "Base instructions.\n",
         "prompts/extra.md": "Use examples.\r\n",
@@ -170,8 +169,18 @@ previews:
     )
 
 
+@pytest.mark.parametrize(
+    ("prompt_files", "expected_prompt"),
+    [
+        (
+            "    system_prompt_files: [prompts/base.md, prompts/extra.md]\n",
+            "Base instructions.\n\nUse examples.\r\n",
+        ),
+        ("", None),
+    ],
+)
 def test_bootstrap_generated_project_with_workspace_and_prompt(
-    tree: Path,
+    tree: Path, prompt_files: str, expected_prompt: str | None
 ) -> None:
     (tree / "guide-interviewer-guideline.yml").write_text(
         """\
@@ -180,8 +189,8 @@ question_type: fullstack
 previews:
   - language: general
     name: Discussion
-    system_prompt_files: [prompts/base.md, prompts/extra.md]
-""",
+"""
+        + prompt_files,
         encoding="utf-8",
     )
     (tree / "questions/workspaces.yml").write_text(
@@ -200,6 +209,7 @@ problem_statement: Build it.
 recommended_duration: 30
 environment_name: Python
 archive_files: [app.py]
+system_prompt_files: [prompts/base.md]
 """,
         encoding="utf-8",
     )
@@ -222,7 +232,7 @@ archive_files: [app.py]
     ).publication().publish(client, create_missing=True)
     assert (
         client.questions.create.call_args.kwargs["custom_system_prompt"]
-        == "Base instructions.\n\nUse examples.\r\n"
+        == expected_prompt
     )
     assert client.questions.upload_project_zip.call_count == 2
     assert (
