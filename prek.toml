@@ -3,24 +3,30 @@ repo = "builtin"
 
 [[repos.hooks]]
 id = "check-merge-conflict"
+groups = ["lint-pre-commit"]
 
 [[repos.hooks]]
 id = "check-toml"
+groups = ["lint-pre-commit"]
 
 [[repos.hooks]]
 id = "check-yaml"
+groups = ["lint-pre-commit"]
 
 [[repos.hooks]]
 id = "end-of-file-fixer"
+groups = ["lint-pre-commit"]
 
 [[repos.hooks]]
 id = "trailing-whitespace"
+groups = ["lint-pre-commit"]
 
 [[repos]]
 repo = "local"
 
 [[repos.hooks]]
 id = "ruff-check"
+groups = ["lint-pre-commit"]
 name = "Ruff lint"
 entry = "uv run --locked ruff check"
 language = "system"
@@ -28,6 +34,7 @@ types = ["python"]
 
 [[repos.hooks]]
 id = "ruff-format"
+groups = ["lint-pre-commit"]
 name = "Ruff format"
 entry = "uv run --locked ruff format --check"
 language = "system"
@@ -35,6 +42,7 @@ types = ["python"]
 
 [[repos.hooks]]
 id = "ty"
+groups = ["lint-pre-commit"]
 name = "ty type check"
 entry = "uv run --locked ty check src tests"
 language = "system"
@@ -43,6 +51,7 @@ types = ["python"]
 
 [[repos.hooks]]
 id = "actionlint"
+groups = ["lint-pre-commit"]
 name = "GitHub Actions lint"
 entry = "uv run --locked actionlint"
 language = "system"
