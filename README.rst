@@ -83,6 +83,9 @@ containing these repository-relative paths:
    language_workspaces = "questions/workspaces.yml"
    base_system_prompt = "prompts/base.md"
 
+Set ``project_upload_timeout_seconds`` to override the SDK timeout for
+uploading project ZIP files.
+
 Templates can refer to a ``*-interviewer-guideline.yml`` mapping with
 ``question_type``, ``questions`` with recorded IDs, and ``previews`` resolved
 by name. Link a project using ``language`` and ``project`` in a question

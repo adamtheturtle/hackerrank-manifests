@@ -7,7 +7,7 @@ from functools import partial
 from pathlib import Path
 
 from hackerrank.types import Question, QuestionChanges, QuestionType
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
 from hackerrank_manifests.manifests import (
     Declaration,
@@ -47,7 +47,13 @@ class SourceConfig(BaseModel):
     )
     adopt_questions_by_name: bool = True
     verify_project_type: bool = True
-    project_upload_timeout: float | None = Field(default=None, gt=0)
+    project_upload_timeout_seconds: float | None = Field(
+        default=None,
+        gt=0,
+        validation_alias=AliasChoices(
+            "project_upload_timeout_seconds", "project_upload_timeout"
+        ),
+    )
 
 
 class View(BaseModel):

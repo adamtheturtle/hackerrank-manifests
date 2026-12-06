@@ -110,11 +110,11 @@ def main(argv: Sequence[str] | None = None) -> None:
             transport = None
             if (
                 config is not None
-                and config.project_upload_timeout is not None
+                and config.project_upload_timeout_seconds is not None
             ):
                 transport = stack.enter_context(
                     HTTPX2Transport(
-                        project_upload_timeout=config.project_upload_timeout
+                        project_upload_timeout=config.project_upload_timeout_seconds
                     )
                 )
             client = stack.enter_context(

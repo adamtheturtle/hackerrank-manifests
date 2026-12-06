@@ -62,6 +62,17 @@ def test_check_sharding_without_built_notes(
     assert capsys.readouterr().out == "true\n"
 
 
+@pytest.mark.parametrize(
+    "key", ["project_upload_timeout_seconds", "project_upload_timeout"]
+)
+def test_load_project_upload_timeout_in_seconds(tree: Path, key: str) -> None:
+    config = tree / "settings.toml"
+    with config.open("a", encoding="utf-8") as settings:
+        settings.write(f"{key} = 3.5\n")
+
+    assert load_config(config).project_upload_timeout_seconds == 3.5
+
+
 def test_publish_generated_notes_in_question_phase(tree: Path) -> None:
     source = Source(root=tree, config=load_config(tree / "settings.toml"))
     with HackerRank(api_key="synthetic") as sdk:
