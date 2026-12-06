@@ -26,7 +26,7 @@ configuration:
   has_webserver: true
   menu:
     install: test -f hackerrank.yml && touch installed
-    test: test -f installed && test -f source.txt && test ! -f excluded.txt
+    test: cd .. && test -f challenge/installed && test -f challenge/source.txt && test ! -f challenge/excluded.txt
     run: touch ready && exec sleep 60
 """,
         encoding="utf-8",
@@ -53,7 +53,7 @@ def test_validate_project_reports_menu_failure(
     manifest: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     text = manifest.read_text(encoding="utf-8").replace(
-        "test: test -f installed && test -f source.txt && test ! -f excluded.txt",
+        "test: cd .. && test -f challenge/installed && test -f challenge/source.txt && test ! -f challenge/excluded.txt",
         "test: exit 23",
     )
     manifest.write_text(text, encoding="utf-8")

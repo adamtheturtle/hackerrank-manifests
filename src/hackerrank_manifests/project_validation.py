@@ -105,7 +105,8 @@ def validate_project(path: Path, *, ready_command: str | None) -> None:
     with tempfile.TemporaryDirectory(
         prefix="hackerrank-project-", ignore_cleanup_errors=True
     ) as temporary_directory:
-        directory = Path(temporary_directory)
+        directory = Path(temporary_directory) / "challenge"
+        directory.mkdir()
         with ZipFile(BytesIO(starter.archive.content)) as archive:
             archive.extractall(directory)
         for step in ("install", "test"):
