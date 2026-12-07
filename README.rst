@@ -98,6 +98,12 @@ List ``system_prompt_files`` on each question or variant that needs a system
 prompt. Paths are relative to the repository and fragments are read in the
 order declared.
 
+Set ``guideline_source_directory`` to preserve source subdirectories in the
+expected HTML paths. Set ``guideline_index`` to the Sphinx
+``interviewer-guidelines/index.json`` to require those paths in the export
+inventory. The publisher checks the required fragments before any writes.
+Standalone ``publish-guidelines`` accepts the same inventory via ``--index``.
+
 Run ``sync --config publishing.toml --check-sharding`` to print the
 sharding decision without credentials or generated HTML. Run
 ``--question-shard INDEX COUNT`` in parallel, then ``--templates-only``.

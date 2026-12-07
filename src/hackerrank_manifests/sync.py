@@ -350,6 +350,7 @@ class Publication:
     question_ids: dict[Path, str | None]
     upload_question: QuestionUpload
     templates: Sequence[TemplatePublication]
+    preflight: Callable[[], None] | None = None
 
     @classmethod
     def discover(  # noqa: NTR001
@@ -359,6 +360,7 @@ class Publication:
         read_question_id: Callable[[Path], str | None],
         prepare_question: Callable[[Path], PreparedQuestion],
         load_template: Callable[[Path], TemplatePublication],
+        preflight: Callable[[], None] | None = None,
         adopt_by_name: bool = True,
         verify_type: bool = True,
     ) -> Publication:
@@ -385,6 +387,7 @@ class Publication:
         return cls(
             question_ids=question_ids,
             upload_question=upload,
+            preflight=preflight,
             templates=[
                 load_template(path)
                 for path in sorted(
@@ -423,6 +426,8 @@ class Publication:
                 "Sharded publishing requires recorded IDs and resolved references"
             )
         if not templates_only:
+            if self.preflight is not None:
+                self.preflight()
             for path, question_id in self.question_ids.items():
                 if shard is None or (
                     question_id is not None and shard.contains(question_id)
