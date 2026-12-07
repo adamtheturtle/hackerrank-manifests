@@ -42,7 +42,7 @@ class Repository:
     templates: tuple[PreparedTemplate, ...]
 
     @classmethod
-    def load(cls, root: Path) -> Repository:  # noqa: NTR001
+    def load(cls, root: Path) -> Repository:
         """Discover manifests and validate referenced questions and assets."""
         root = root.resolve(strict=True)
         if not root.is_dir():
@@ -133,9 +133,7 @@ class Repository:
                 template_id=declaration.template_id,
                 role_id=declaration.role_id,
                 scorecard_id=declaration.scorecard_id,
-                teams=[
-                    (team.name, team.role) for team in declaration.shared_teams
-                ],
+                teams=declaration.shared_teams,
                 questions=lambda ids=ordered_ids: TemplateQuestions(
                     known_ids=ids
                 ),

@@ -188,13 +188,23 @@ def publish_template(
     return template_id
 
 
+class TeamGrant(Protocol):
+    """A team name and its assigned role on a template."""
+
+    @property
+    def name(self) -> str: ...
+
+    @property
+    def role(self) -> str: ...
+
+
 def share_template(
-    client: HackerRank, *, template_id: str, teams: Sequence[tuple[str, str]]
+    client: HackerRank, *, template_id: str, teams: Sequence[TeamGrant]
 ) -> None:
     """Upsert roles for the declared teams while preserving other grants."""
     if not teams:
         return
-    names = {name for name, _ in teams}
+    names = {grant.name for grant in teams}
     matches: dict[str, list[str]] = {name: [] for name in names}
     for team in client.teams.iter_all():
         if team.name in matches:
@@ -211,9 +221,9 @@ def share_template(
         explicit_roles=[
             {
                 "rollable_type": "team",
-                "rollable_id": int(matches[name][0]),
-                "role_name": role,
+                "rollable_id": int(matches[grant.name][0]),
+                "role_name": grant.role,
             }
-            for name, role in teams
+            for grant in teams
         ],
     )

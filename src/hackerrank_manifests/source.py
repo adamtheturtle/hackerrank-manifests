@@ -137,7 +137,7 @@ class Source:
             file_root=self.source,
         )
 
-    def publication(self) -> Publication:  # noqa: NTR001
+    def publication(self) -> Publication:
         """Discover all source manifests without reading generated HTML."""
         return Publication.discover(
             root=self.source,
@@ -150,7 +150,7 @@ class Source:
             verify_type=self.config.verify_project_type,
         )
 
-    def _template(self, path: Path) -> TemplatePublication:  # noqa: NTR001
+    def _template(self, path: Path) -> TemplatePublication:
         manifest = read_declaration(path, TemplateManifest)
         return TemplatePublication(
             path=path,
@@ -158,7 +158,7 @@ class Source:
             template_id=manifest.template_id,
             role_id=manifest.role_id,
             scorecard_id=manifest.scorecard_id,
-            teams=[(team.name, team.role) for team in manifest.shared_teams],
+            teams=manifest.shared_teams,
             questions=partial(self._references, manifest),
         )
 
