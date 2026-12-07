@@ -2,6 +2,7 @@
 
 from io import BytesIO
 from pathlib import Path
+from textwrap import dedent
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 from zipfile import ZipFile
@@ -26,33 +27,37 @@ def declaration(tmp_path: Path) -> Path:
         "<p>Private guide</p>", encoding="utf-8"
     )
     (project / "hackerrank-question.yml").write_text(
-        """\
----
-# Greeting exercise
-version: 1
-question_type: fullstack
-name: Greeting service
-problem_statement: 'Greet **the caller**.'
-problem_statement_format: markdown
-recommended_duration: 30
-internal_notes_file: guide.html
-environment_name: Python
-archive_files: [app.py]
-configuration:
-  has_webserver: false
-  menu:
-    run: python app.py
-""",
+        dedent(
+            text="""\
+            ---
+            # Greeting exercise
+            version: 1
+            question_type: fullstack
+            name: Greeting service
+            problem_statement: 'Greet **the caller**.'
+            problem_statement_format: markdown
+            recommended_duration: 30
+            internal_notes_file: guide.html
+            environment_name: Python
+            archive_files: [app.py]
+            configuration:
+              has_webserver: false
+              menu:
+                run: python app.py
+        """
+        ),
         encoding="utf-8",
     )
     (tmp_path / "hackerrank-interview-template.yml").write_text(
-        """\
-version: 1
-name: Backend interview
-questions:
-  - question_id: '13'
-  - greeting/hackerrank-question.yml
-""",
+        dedent(
+            text="""\
+            version: 1
+            name: Backend interview
+            questions:
+              - question_id: '13'
+              - greeting/hackerrank-question.yml
+        """
+        ),
         encoding="utf-8",
     )
     return tmp_path
@@ -144,15 +149,17 @@ def test_design_html_files(tmp_path: Path) -> None:
     (design / "statement.html").write_bytes(statement)
     (design / "notes.html").write_bytes(notes)
     (design / "hackerrank-question.yml").write_text(
-        """\
-version: 1
-question_type: design
-name: Responsive layout
-languages: [html, css]
-recommended_duration: 20
-problem_statement_file: statement.html
-internal_notes_file: notes.html
-""",
+        dedent(
+            text="""\
+            version: 1
+            question_type: design
+            name: Responsive layout
+            languages: [html, css]
+            recommended_duration: 20
+            problem_statement_file: statement.html
+            internal_notes_file: notes.html
+        """
+        ),
         encoding="utf-8",
     )
     (question,) = Repository.load(tmp_path).questions

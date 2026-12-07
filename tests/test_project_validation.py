@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+from textwrap import dedent
 
 import pytest
 
@@ -16,7 +17,8 @@ def manifest(tmp_path: Path) -> Path:
     (tmp_path / "excluded.txt").touch()
     path = tmp_path / "hackerrank-question.yml"
     path.write_text(
-        """\
+        dedent(
+            text="""\
 version: 1
 question_type: fullstack
 name: Example
@@ -28,7 +30,8 @@ configuration:
     install: test -f hackerrank.yml && touch installed
     test: cd .. && test -f challenge/installed && test -f challenge/source.txt && test ! -f challenge/excluded.txt
     run: touch ready && exec sleep 60
-""",
+        """
+        ),
         encoding="utf-8",
     )
     return path
