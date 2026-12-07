@@ -81,8 +81,26 @@ def test_publish_plan_explains_missing_template_id(
         "missing_question_ids": [],
         "missing_template_ids": [str(template)],
         "unresolved_templates": [],
+        "unresolved_variants": [],
         "external_projects": [],
     }
+
+
+def test_publish_plan_names_unprovisioned_variants(tree: Path) -> None:
+    mapping = tree / "guide-interviewer-guideline.yml"
+    mapping.write_text(
+        mapping.read_text(encoding="utf-8").replace(", question_id: '35'", ""),
+        encoding="utf-8",
+    )
+    plan = (
+        Source(root=tree, config=load_config(tree / "settings.toml"))
+        .publication()
+        .plan()
+    )
+    [variant] = plan.unresolved_variants
+    assert variant.manifest == mapping
+    assert variant.language == "general"
+    assert variant.name == "Discussion"
 
 
 def test_validate_source_without_built_notes(
