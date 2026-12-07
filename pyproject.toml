@@ -70,4 +70,4 @@ forbidden_modules = [
 ]
 
 [tool.strict_kwargs]
-require_keyword_only_dataclasses = true
+select = ["KW004"]
