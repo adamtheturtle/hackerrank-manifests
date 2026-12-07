@@ -1,5 +1,5 @@
 HackerRank Manifests
-===================
+====================
 
 Publish questions, starter projects, private interviewer notes, and ordered
 interview templates to your HackerRank for Work account from versioned YAML.
