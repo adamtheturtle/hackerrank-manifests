@@ -573,7 +573,7 @@ class QuestionVariant:
     record_id: RecordVariantID | None = None
 
 
-@dataclass
+@dataclass(kw_only=True)
 class VariantPublisher:
     """Apply custom updates once per source and question in a publication."""
 
