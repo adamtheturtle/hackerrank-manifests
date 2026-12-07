@@ -9,6 +9,7 @@ from collections.abc import Sequence
 from contextlib import ExitStack
 from dataclasses import asdict
 from pathlib import Path
+from typing import NoReturn
 
 from hackerrank.client import HackerRank
 from hackerrank.exceptions import HackerRankError
@@ -29,6 +30,13 @@ def _api_token(parser: ArgumentParser) -> str:
     if not token:
         parser.error("Set HACKERRANK_API_TOKEN to access the account.")
     return token
+
+
+def _exit_with_error(
+    parser: ArgumentParser, error: Exception, message: str
+) -> NoReturn:
+    notes = error.__notes__ if hasattr(error, "__notes__") else ()
+    parser.exit(1, "\n".join((message, *notes)) + "\n")
 
 
 def main(argv: Sequence[str] | None = None) -> None:
@@ -253,16 +261,19 @@ def main(argv: Sequence[str] | None = None) -> None:
                     templates_only=arguments.templates_only,
                 )
     except subprocess.CalledProcessError as error:
-        parser.exit(
-            1,
-            f"HackerRank menu command failed with status {error.returncode}.\n",
+        _exit_with_error(
+            parser,
+            error,
+            f"HackerRank menu command failed with status {error.returncode}.",
         )
     except HackerRankError as error:
-        parser.exit(
-            1, f"HackerRank request failed (HTTP {error.status_code}).\n"
+        _exit_with_error(
+            parser,
+            error,
+            f"HackerRank request failed (HTTP {error.status_code}).",
         )
     except (OSError, ValueError, KeyError) as error:
-        parser.exit(1, f"{error}\n")
+        _exit_with_error(parser, error, str(error))
 
 
 if __name__ == "__main__":
