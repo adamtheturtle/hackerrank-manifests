@@ -31,6 +31,14 @@ def unique_id(records: Iterable[NamedRecord], *, name: str) -> str | None:
     return next(iter(matches), None)
 
 
+def _missing_question(question_id: str) -> ValueError:
+    return ValueError(
+        f"HackerRank question {question_id} returned 404. "
+        "Check the question list with status=archived before treating "
+        "the ID as missing or diagnosing a permission problem."
+    )
+
+
 def require_active_question(
     client: HackerRank,
     *,
@@ -47,11 +55,7 @@ def require_active_question(
         else:
             result = client.questions.get(question_id=question_id)
     except NotFoundError as error:
-        raise ValueError(
-            f"HackerRank question {question_id} returned 404. "
-            "Check the question list with status=archived before treating "
-            "the ID as missing or diagnosing a permission problem."
-        ) from error
+        raise _missing_question(question_id) from error
     if result.status != "active":
         raise ValueError(
             f"HackerRank question {question_id} has status {result.status!r}; "
@@ -132,15 +136,26 @@ def publish_question(
     expected_type: QuestionType | None = None,
 ) -> None:
     """Verify the target, replace its starter archive, then update metadata."""
-    require_active_question(
-        client,
-        question_id=question_id,
-        newly_created=newly_created,
-        expected_type=expected_type,
-    )
+    if archive is not None or newly_created:
+        require_active_question(
+            client,
+            question_id=question_id,
+            newly_created=newly_created,
+            expected_type=expected_type,
+        )
     if archive is not None:
         upload_archive(client, archive, question_id=question_id)
-    client.questions.update_metadata(question_id=question_id, changes=changes)
+    try:
+        client.questions.update_metadata(
+            question_id=question_id,
+            changes=changes,
+            expected_status="active",
+            expected_type=None
+            if expected_type is None
+            else expected_type.value,
+        )
+    except NotFoundError as error:
+        raise _missing_question(question_id) from error
 
 
 @dataclass(frozen=True, kw_only=True)

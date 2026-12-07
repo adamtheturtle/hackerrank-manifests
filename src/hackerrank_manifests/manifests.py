@@ -222,6 +222,12 @@ def prepare_starter(
     )
 
 
+def load_starter(*, manifest: Path) -> PreparedStarter:
+    """Load a question manifest and prepare its archive and project settings."""
+    declaration = read_declaration(manifest, QuestionManifest)
+    return prepare_starter(manifest.parent, declaration=declaration)
+
+
 def render_problem_statement(
     statement: str, *, format: Literal["plain", "markdown"] = "plain"
 ) -> str:

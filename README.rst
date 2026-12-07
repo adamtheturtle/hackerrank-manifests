@@ -98,6 +98,12 @@ List ``system_prompt_files`` on each question or variant that needs a system
 prompt. Paths are relative to the repository and fragments are read in the
 order declared.
 
+Set ``guideline_source_directory`` to preserve source subdirectories in the
+expected HTML paths. Set ``guideline_index`` to the Sphinx
+``interviewer-guidelines/index.json`` to require those paths in the export
+inventory. The publisher checks the required fragments before any writes.
+Standalone ``publish-guidelines`` accepts the same inventory via ``--index``.
+
 Run ``sync --config publishing.toml --check-sharding`` to print the
 sharding decision without credentials or generated HTML. Run
 ``--question-shard INDEX COUNT`` in parallel, then ``--templates-only``.
@@ -120,6 +126,13 @@ Use ``inspect --source-directory questions --guides guides`` to read resolved
 question, template, and guideline metadata as JSON. Paths are relative to the
 repository root. The ``prompt`` command returns the composed prompt, its first
 fragment, and the linked starter path for a question or guideline language.
+
+In Python, call ``hackerrank_manifests.inspection.inspect_manifests()``
+with the repository root and absolute source and guide paths. It returns
+a typed ``ManifestIndex`` with ``template_questions()`` for expanding template
+references in order. Use ``inspection.inspect_prompt()`` for the selected prompt
+and ``hackerrank_manifests.manifests.load_starter()`` for project settings and
+archive bytes. These functions run without account credentials or generated HTML.
 
 Run ``publish-guidelines --guides guides --output build/notes`` to update the
 metadata and notes of existing questions from generated HTML. Use
