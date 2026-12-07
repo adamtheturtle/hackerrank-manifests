@@ -250,6 +250,10 @@ previews:
         == "Describe your design."
     )
 
+    assert "question_id: '35'" in (
+        tree / "guide-interviewer-guideline.yml"
+    ).read_text(encoding="utf-8")
+
 
 @pytest.mark.parametrize(
     ("prompt_files", "expected_prompt"),

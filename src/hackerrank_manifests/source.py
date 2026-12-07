@@ -17,6 +17,7 @@ from hackerrank_manifests.guidelines import (
     render_system_prompt,
     resolve_view,
 )
+from hackerrank_manifests.ids import record_remote_id
 from hackerrank_manifests.manifests import (
     Declaration,
     ExistingQuestion,
@@ -249,6 +250,14 @@ class Source:
             question_id=view.question_id,
             publish=partial(
                 sync_variant,
+                record_id=partial(
+                    record_remote_id,
+                    path,
+                    field="question_id",
+                    language=view.language,
+                )
+                if view.question_id is None and not linked
+                else None,
                 prepare=partial(
                     self._content, path, declared_type, view, linked
                 ),

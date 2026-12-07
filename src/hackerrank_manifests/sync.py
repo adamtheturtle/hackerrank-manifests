@@ -149,11 +149,18 @@ class VariantContent:
     default_duration: int = 60
 
 
+class RecordVariantID(Protocol):
+    """Persist a newly assigned question ID in its declaration."""
+
+    def __call__(self, *, value: str) -> None: ...
+
+
 def sync_variant(
     client: HackerRank,
     question_id: str | None,
     *,
     prepare: Callable[[Question | None], VariantContent],
+    record_id: RecordVariantID | None = None,
 ) -> str:
     """Provision or update a generated variant against an active question."""
     current = (
@@ -162,6 +169,7 @@ def sync_variant(
         else None
     )
     content = prepare(current)
+    created = question_id is None
     if question_id is None:
         seed = content.seed()
         question_id = create_question(
@@ -170,6 +178,8 @@ def sync_variant(
             changes=seed.changes,
             environment_name=seed.environment_name,
         )
+        if record_id is not None:
+            record_id(value=question_id)
         if seed.archive is not None:
             seed.archive.upload(client, question_id=question_id)
         current = require_active_question(
@@ -180,6 +190,8 @@ def sync_variant(
         raise ValueError(
             f"{current.name} has type {current.type!r}, expected {content.question_type.value!r}"
         )
+    if record_id is not None and not created:
+        record_id(value=question_id)
     changes = content.changes(current)
     if content.replacement is not None:
         starter = stage_replacement_starter(
