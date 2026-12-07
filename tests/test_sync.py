@@ -11,6 +11,7 @@ from hackerrank_manifests.manifests import (
     PreparedQuestion,
     PreparedStarter,
     QuestionManifest,
+    SharedTeam,
 )
 from hackerrank_manifests.publishing import Archive, publish_question
 from hackerrank_manifests.sync import (
@@ -221,7 +222,7 @@ def test_template_requires_active_questions_and_deduplicates_before_sharing(
         name="Example",
         template_id="8",
         questions=lambda: TemplateQuestions(known_ids=[93, 93]),
-        teams=[("Interviewers", "viewer")],
+        teams=[SharedTeam(name="Interviewers", role="viewer")],
     )
     with HackerRank(api_key="synthetic") as sdk:
         client = MagicMock(spec=sdk)

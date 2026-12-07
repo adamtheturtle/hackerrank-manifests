@@ -17,6 +17,7 @@ from hackerrank_manifests.ids import record_remote_id
 from hackerrank_manifests.manifests import PreparedQuestion, PreparedStarter
 from hackerrank_manifests.publishing import (
     Archive,
+    TeamGrant,
     Template,
     create_question,
     publish_question,
@@ -311,7 +312,7 @@ class TemplatePublication:
     questions: Callable[[], TemplateQuestions]
     role_id: str | None = None
     scorecard_id: int | None = None
-    teams: Sequence[tuple[str, str]] = ()
+    teams: Sequence[TeamGrant] = ()
     adopt_by_name: bool = True
 
     def publish(
@@ -398,7 +399,7 @@ class Publication:
     preflight: Callable[[], None] | None = None
 
     @classmethod
-    def discover(  # noqa: NTR001
+    def discover(
         cls,
         *,
         root: Path,
