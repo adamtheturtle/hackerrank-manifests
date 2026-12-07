@@ -4,7 +4,7 @@ import json
 import os
 import subprocess
 import sys
-from argparse import ArgumentParser
+from argparse import ArgumentParser, BooleanOptionalAction
 from collections.abc import Sequence
 from contextlib import ExitStack
 from dataclasses import asdict
@@ -48,6 +48,11 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--create-missing",
         action="store_true",
         help="Create missing records and write IDs to YAML",
+    )
+    sync.add_argument(
+        "--adopt-by-name",
+        action=BooleanOptionalAction,
+        help="Allow or disable adopting existing records by exact name",
     )
     modes = sync.add_mutually_exclusive_group()
     modes.add_argument("--check-sharding", action="store_true")
@@ -177,7 +182,11 @@ def main(argv: Sequence[str] | None = None) -> None:
                 )
             return
         publication = (
-            Source(root=arguments.root, config=config).publication()
+            Source(
+                root=arguments.root,
+                config=config,
+                adopt_by_name=arguments.adopt_by_name,
+            ).publication()
             if config is not None
             else None
         )
@@ -232,7 +241,9 @@ def main(argv: Sequence[str] | None = None) -> None:
             )
             if publication is None:
                 Repository.load(arguments.root).publish(
-                    client, create_missing=arguments.create_missing
+                    client,
+                    create_missing=arguments.create_missing,
+                    adopt_by_name=arguments.adopt_by_name is not False,
                 )
             else:
                 publication.publish(

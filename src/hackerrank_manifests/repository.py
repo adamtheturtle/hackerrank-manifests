@@ -84,6 +84,7 @@ class Repository:
         client: HackerRank,
         *,
         create_missing: bool = False,
+        adopt_by_name: bool = True,
         log: Callable[[str], None] = print,
     ) -> None:
         """Publish questions first and templates only after they succeed."""
@@ -107,6 +108,7 @@ class Repository:
                 client=client,
                 question=item,
                 create_missing=create_missing,
+                adopt_by_name=adopt_by_name,
                 log=log,
             )
         for item in self.templates:
@@ -136,6 +138,7 @@ class Repository:
                 teams=[
                     (team.name, team.role) for team in declaration.shared_teams
                 ],
+                adopt_by_name=adopt_by_name,
                 questions=lambda ids=ordered_ids: TemplateQuestions(
                     known_ids=ids
                 ),

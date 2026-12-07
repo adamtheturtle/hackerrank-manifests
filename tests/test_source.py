@@ -266,9 +266,12 @@ previews:
     client.questions.create.return_value = current
     client.questions.wait_until_readable.return_value = current
     Source(
-        root=tree, config=load_config(tree / "settings.toml")
+        root=tree,
+        config=load_config(tree / "settings.toml"),
+        adopt_by_name=False,
     ).publication().publish(client, create_missing=True)
 
+    client.questions.iter_all.assert_not_called()
     assert (
         client.questions.create.call_args.kwargs["problem_statement"]
         == "Describe your design."

@@ -17,6 +17,9 @@ template references. Sync reads the token from ``HACKERRANK_API_TOKEN``.
 It updates records whose IDs are present. Pass ``--create-missing`` to create
 missing records or adopt an unambiguous exact-name match, and review and
 commit the IDs written into the YAML. Run bootstrap serially for each account.
+Use ``--adopt-by-name`` to allow exact name matches explicitly or
+``--no-adopt-by-name`` to use only recorded IDs and newly created records.
+Both options apply to projects, generated variants, and templates.
 Templates publish after questions succeed. No remote records are deleted.
 
 A directory can contain a ``hackerrank-question.yml`` and its starter files:
