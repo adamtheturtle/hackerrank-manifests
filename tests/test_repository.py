@@ -9,6 +9,8 @@ from zipfile import ZipFile
 
 import pytest
 from hackerrank.client import HackerRank
+from hackerrank.exceptions import HackerRankError
+from hackerrank.transports import TransportResponse
 from hackerrank.types import Question
 
 from hackerrank_manifests.cli import main
@@ -72,6 +74,22 @@ def test_validate(
     )
 
 
+def test_validate_displays_question_preparation_context(
+    declaration: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    project = declaration / "greeting"
+    (project / "app.py").unlink()
+
+    with pytest.raises(SystemExit) as failure:
+        main(argv=["validate", str(declaration)])
+
+    assert failure.value.code == 1
+    assert (
+        f"Failed to prepare question from {project / 'hackerrank-question.yml'}"
+        in capsys.readouterr().err
+    )
+
+
 def test_reject_outside_repository(declaration: Path) -> None:
     template = declaration / "hackerrank-interview-template.yml"
     template.write_text(
@@ -95,7 +113,8 @@ def test_validate_archive_and_notes(declaration: Path) -> None:
         assert archive.read("app.py") == b"print('hello')\n"
 
 
-def test_bootstrap_then_sync(declaration: Path) -> None:
+@pytest.fixture
+def publishing_client() -> MagicMock:
     with HackerRank(api_key="synthetic") as sdk:
         client = MagicMock(spec=sdk)
     active = Question(
@@ -110,7 +129,13 @@ def test_bootstrap_then_sync(declaration: Path) -> None:
     )
     client.interview_templates.iter_all.return_value = []
     client.interview_templates.create.return_value.id = "37"
+    return client
 
+
+def test_bootstrap_then_sync(
+    declaration: Path, publishing_client: MagicMock
+) -> None:
+    client = publishing_client
     Repository.load(root=declaration).publish(
         client=client, create_missing=True
     )
@@ -140,6 +165,66 @@ def test_bootstrap_then_sync(declaration: Path) -> None:
     client.interview_templates.reconcile_question_order.assert_called_with(
         template_id="37", question_ids=[13, 21]
     )
+
+
+@pytest.mark.parametrize(
+    ("operation", "context"),
+    [
+        ("wait_until_readable", "Failed to verify visibility of question 21"),
+        (
+            "upload_project_zip",
+            "Failed to upload project archive for question 21",
+        ),
+        (
+            "update_metadata",
+            "Failed to update metadata for question 21 after the project archive upload succeeded",
+        ),
+    ],
+)
+def test_retries_partial_publication_using_recorded_id(
+    declaration: Path,
+    publishing_client: MagicMock,
+    operation: str,
+    context: str,
+) -> None:
+    action = getattr(publishing_client.questions, operation)
+    action.side_effect = HackerRankError(
+        response=TransportResponse(status_code=503, headers={}, content=b"")
+    )
+    manifest = declaration / "greeting/hackerrank-question.yml"
+
+    with pytest.raises(HackerRankError) as failure:
+        Repository.load(root=declaration).publish(
+            client=publishing_client, create_missing=True
+        )
+
+    assert failure.value.__notes__ == [
+        context,
+        f"Question manifest: {manifest}",
+    ]
+    assert "question_id: '21'" in manifest.read_text(encoding="utf-8")
+    publishing_client.interview_templates.create.assert_not_called()
+
+    action.side_effect = None
+    Repository.load(root=declaration).publish(
+        client=publishing_client, create_missing=True
+    )
+
+    publishing_client.questions.create.assert_called_once()
+    publishing_client.questions.wait_until_readable.assert_called_once()
+    assert (
+        publishing_client.questions.upload_project_zip.call_args.kwargs[
+            "question_id"
+        ]
+        == "21"
+    )
+    assert (
+        publishing_client.questions.update_metadata.call_args.kwargs[
+            "question_id"
+        ]
+        == "21"
+    )
+    publishing_client.interview_templates.create.assert_called_once()
 
 
 def test_design_html_files(tmp_path: Path) -> None:

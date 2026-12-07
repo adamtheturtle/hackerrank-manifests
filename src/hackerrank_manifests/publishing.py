@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Generator, Iterable, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -11,6 +12,16 @@ from hackerrank.exceptions import NotFoundError
 from hackerrank.types import JSONValue, Question, QuestionChanges, QuestionType
 
 from hackerrank_manifests.manifests import Archive as Archive
+
+
+@contextmanager
+def publication_step(*, context: str) -> Generator[None]:
+    """Annotate a failure while preserving the original exception type."""
+    try:
+        yield
+    except Exception as error:
+        error.add_note(context)
+        raise
 
 
 class NamedRecord(Protocol):
@@ -137,25 +148,37 @@ def publish_question(
 ) -> None:
     """Verify the target, replace its starter archive, then update metadata."""
     if archive is not None or newly_created:
-        require_active_question(
-            client=client,
-            question_id=question_id,
-            newly_created=newly_created,
-            expected_type=expected_type,
-        )
+        with publication_step(
+            context=f"Failed to verify visibility of question {question_id}"
+        ):
+            require_active_question(
+                client=client,
+                question_id=question_id,
+                newly_created=newly_created,
+                expected_type=expected_type,
+            )
     if archive is not None:
-        upload_archive(client=client, archive=archive, question_id=question_id)
-    try:
-        client.questions.update_metadata(
-            question_id=question_id,
-            changes=changes,
-            expected_status="active",
-            expected_type=None
-            if expected_type is None
-            else expected_type.value,
-        )
-    except NotFoundError as error:
-        raise _missing_question(question_id=question_id) from error
+        with publication_step(
+            context=f"Failed to upload project archive for question {question_id}"
+        ):
+            upload_archive(
+                client=client, archive=archive, question_id=question_id
+            )
+    context = f"Failed to update metadata for question {question_id}"
+    if archive is not None:
+        context += " after the project archive upload succeeded"
+    with publication_step(context=context):
+        try:
+            client.questions.update_metadata(
+                question_id=question_id,
+                changes=changes,
+                expected_status="active",
+                expected_type=None
+                if expected_type is None
+                else expected_type.value,
+            )
+        except NotFoundError as error:
+            raise _missing_question(question_id=question_id) from error
 
 
 @dataclass(frozen=True, kw_only=True)

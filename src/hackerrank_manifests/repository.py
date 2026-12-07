@@ -17,7 +17,10 @@ from hackerrank_manifests.manifests import (
     prepare_question,
     read_declaration,
 )
-from hackerrank_manifests.publishing import require_active_question
+from hackerrank_manifests.publishing import (
+    publication_step,
+    require_active_question,
+)
 from hackerrank_manifests.sync import (
     TemplatePublication,
     TemplateQuestions,
@@ -52,7 +55,12 @@ class Repository:
             resolved = inside(
                 root=root, reference=path.relative_to(root).as_posix()
             )
-            questions[resolved] = prepare_question(path=resolved, root=root)
+            with publication_step(
+                context=f"Failed to prepare question from {resolved}"
+            ):
+                questions[resolved] = prepare_question(
+                    path=resolved, root=root
+                )
         templates: list[PreparedTemplate] = []
         for candidate in sorted(
             root.rglob(pattern="hackerrank-interview-template*.yml")
