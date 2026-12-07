@@ -93,7 +93,7 @@ def inspect_manifests(
 
 
 class PromptSelection(BaseModel):
-    """The prompt, first fragment, and optional starter for a local runner."""
+    """The configured prompt, comparison baseline, and optional starter."""
 
     prompt: str | None
     baseline: str | None
@@ -101,9 +101,18 @@ class PromptSelection(BaseModel):
 
 
 def inspect_prompt(
-    *, root: Path, manifest: str, language: str | None
+    *,
+    root: Path,
+    manifest: str,
+    language: str | None,
+    exclude_from_baseline: str | None = None,
 ) -> PromptSelection:
-    """Select the declared prompt for a project or a named guideline view."""
+    """Select the declared prompt for a project or a named guideline view.
+
+    The baseline uses the first declared file by default. To compare with
+    all configured guidance apart from one draft, pass that file's
+    repository-relative path as ``exclude_from_baseline``.
+    """
     path = inside(root, manifest)
     if path.name == "hackerrank-question.yml":
         if language is not None:
@@ -129,8 +138,20 @@ def inspect_prompt(
         raise ValueError(
             "Use a hackerrank-question.yml or a *-interviewer-guideline.yml manifest"
         )
+    baseline_files = files[:1]
+    if exclude_from_baseline is not None:
+        if (
+            exclude_from_baseline in baseline_files
+            or exclude_from_baseline not in files
+        ):
+            raise ValueError(
+                "The baseline exclusion must name a configured prompt file after the first one"
+            )
+        baseline_files = [
+            file for file in files if file != exclude_from_baseline
+        ]
     return PromptSelection(
         prompt=render_system_prompt(root, files),
-        baseline=render_system_prompt(root, files[:1]),
+        baseline=render_system_prompt(root, baseline_files),
         project=project,
     )
