@@ -105,6 +105,7 @@ Run ``sync --config publishing.toml --plan`` for a JSON report of missing
 question and template IDs, unresolved template references, and projects
 outside the question phase. Planning only reads declarations and works before
 building HTML or setting a token.
+
 Set ``guideline_source_directory`` to preserve source subdirectories in the
 expected HTML paths. Set ``guideline_index`` to the Sphinx
 ``interviewer-guidelines/index.json`` to require those paths in the export
