@@ -24,6 +24,7 @@ from hackerrank_manifests.publishing import (
     require_active_question,
     share_template,
     unique_id,
+    upload_archive,
 )
 
 
@@ -116,7 +117,7 @@ def stage_replacement_starter(
     """Upload a starter and return its settings while retaining question content."""
     if starter.archive is None:
         raise ValueError("A replacement starter requires an archive")
-    starter.archive.upload(client, question_id=question_id)
+    upload_archive(client, starter.archive, question_id=question_id)
     return replace(
         starter.changes,
         problem_statement="" if current.problem_statement is None else None,
@@ -180,7 +181,7 @@ def sync_variant(
         if record_id is not None:
             record_id(value=question_id)
         if seed.archive is not None:
-            seed.archive.upload(client, question_id=question_id)
+            upload_archive(client, seed.archive, question_id=question_id)
         current = require_active_question(
             client, question_id=question_id, newly_created=True
         )
