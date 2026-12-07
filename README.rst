@@ -121,6 +121,13 @@ question, template, and guideline metadata as JSON. Paths are relative to the
 repository root. The ``prompt`` command returns the composed prompt, its first
 fragment, and the linked starter path for a question or guideline language.
 
+In Python, call ``hackerrank_manifests.inspection.inspect_manifests()``
+with the repository root and absolute source and guide paths. It returns
+a typed ``ManifestIndex`` with ``template_questions()`` for expanding template
+references in order. Use ``inspection.inspect_prompt()`` for the selected prompt
+and ``hackerrank_manifests.manifests.load_starter()`` for project settings and
+archive bytes. These functions run without account credentials or generated HTML.
+
 Run ``publish-guidelines --guides guides --output build/notes`` to update the
 metadata and notes of existing questions from generated HTML. Use
 ``orphans --source-directory questions`` to report active account records
