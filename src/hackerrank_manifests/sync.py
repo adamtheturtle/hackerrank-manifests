@@ -149,11 +149,18 @@ class VariantContent:
     default_duration: int = 60
 
 
+class RecordVariantID(Protocol):
+    """Persist a newly assigned question ID in its declaration."""
+
+    def __call__(self, *, value: str) -> None: ...
+
+
 def sync_variant(
     client: HackerRank,
     question_id: str | None,
     *,
     prepare: Callable[[Question | None], VariantContent],
+    record_id: RecordVariantID | None = None,
 ) -> str:
     """Provision or update a generated variant against an active question."""
     current = (
@@ -170,6 +177,8 @@ def sync_variant(
             changes=seed.changes,
             environment_name=seed.environment_name,
         )
+        if record_id is not None:
+            record_id(value=question_id)
         if seed.archive is not None:
             seed.archive.upload(client, question_id=question_id)
         current = require_active_question(
@@ -484,6 +493,7 @@ class QuestionVariant:
     name: str
     question_id: str | None
     publish: Callable[[HackerRank, str | None], str]
+    record_id: RecordVariantID | None = None
 
 
 @dataclass
@@ -544,6 +554,12 @@ class VariantPublisher:
                 resolved = entry.publish(client, question_id)
                 if question_id is None:
                     names.append((entry.name, resolved))
+                elif (
+                    create_missing
+                    and entry.question_id is None
+                    and entry.record_id is not None
+                ):
+                    entry.record_id(value=resolved)
                 self.published[resolved] = origin
                 question_id = resolved
             ids.append(int(question_id))
