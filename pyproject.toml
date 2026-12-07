@@ -21,6 +21,7 @@ scripts.hackerrank-manifests = "hackerrank_manifests.cli:main"
 
 [dependency-groups]
 dev = [
+  "import-linter==2.17",
   "no-tuple-returns==2026.12.7",
   "actionlint-py==1.7.12.25",
   "check-wheel-contents==0.6.3",
@@ -48,3 +49,21 @@ lint.ignore = ["E501"]
 [tool.pytest.ini_options]
 addopts = ["--strict-config", "--strict-markers"]
 testpaths = ["tests"]
+
+[tool.importlinter]
+root_package = "hackerrank_manifests"
+
+[[tool.importlinter.contracts]]
+id = "cli-is-an-entry-point"
+name = "Manifest operations stay independent of the CLI"
+type = "forbidden"
+source_modules = [
+    "hackerrank_manifests.ids",
+    "hackerrank_manifests.manifests",
+    "hackerrank_manifests.publishing",
+    "hackerrank_manifests.repository",
+    "hackerrank_manifests.sync",
+]
+forbidden_modules = [
+    "hackerrank_manifests.cli",
+]
