@@ -98,6 +98,11 @@ List ``system_prompt_files`` on each question or variant that needs a system
 prompt. Paths are relative to the repository and fragments are read in the
 order declared.
 
+Run ``sync --config publishing.toml --plan`` for a JSON report of missing
+question and template IDs, unresolved template references, and projects
+outside the question phase. Planning only reads declarations and works before
+building HTML or setting a token.
+
 Run ``sync --config publishing.toml --check-sharding`` to print the
 sharding decision without credentials or generated HTML. Run
 ``--question-shard INDEX COUNT`` in parallel, then ``--templates-only``.

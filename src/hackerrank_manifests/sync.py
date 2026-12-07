@@ -335,6 +335,26 @@ class TemplatePublication:
 
 
 @dataclass(frozen=True, kw_only=True)
+class PublicationPlan:
+    """Local records and references that need attention before sharding."""
+
+    missing_question_ids: list[Path]
+    missing_template_ids: list[Path]
+    unresolved_templates: list[Path]
+    external_projects: list[Path]
+
+    @property
+    def can_shard(self) -> bool:
+        """Whether all targets and question jobs are known."""
+        return not (
+            self.missing_question_ids
+            or self.missing_template_ids
+            or self.unresolved_templates
+            or self.external_projects
+        )
+
+
+@dataclass(frozen=True, kw_only=True)
 class Publication:
     """A repository's question phase and template phase."""
 
@@ -382,6 +402,34 @@ class Publication:
                     root.rglob("hackerrank-interview-template*.yml")
                 )
             ],
+        )
+
+    def plan(self) -> PublicationPlan:
+        """Describe outstanding IDs and references without contacting HackerRank."""
+        unresolved_templates: list[Path] = []
+        external_projects: set[Path] = set()
+        for template in self.templates:
+            questions = template.questions()
+            if questions.unresolved:
+                unresolved_templates.append(template.path)
+            external_projects.update(
+                path
+                for path in questions.project_paths
+                if path not in self.question_ids
+            )
+        return PublicationPlan(
+            missing_question_ids=[
+                path
+                for path, question_id in self.question_ids.items()
+                if question_id is None
+            ],
+            missing_template_ids=[
+                template.path
+                for template in self.templates
+                if template.template_id is None
+            ],
+            unresolved_templates=unresolved_templates,
+            external_projects=sorted(external_projects),
         )
 
     @property
