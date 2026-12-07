@@ -91,6 +91,9 @@ def main(argv: Sequence[str] | None = None) -> None:
     orphans.add_argument("--delete-templates", action="store_true")
     guidelines.add_argument("--guides", required=True)
     guidelines.add_argument("--output", required=True, type=Path)
+    guidelines.add_argument(
+        "--index", type=Path, help="Sphinx export inventory"
+    )
     prompt.add_argument("manifest")
     prompt.add_argument("--language")
     arguments = parser.parse_args(argv)
@@ -138,6 +141,7 @@ def main(argv: Sequence[str] | None = None) -> None:
                     root=root,
                     mappings=inside(root, arguments.guides),
                     output=arguments.output.resolve(),
+                    index=arguments.index,
                 )
             return
         if arguments.command == "archive":
