@@ -114,16 +114,18 @@ class PreparedQuestion:
     archive: Archive | None
 
 
-def read_declaration[T: Declaration](path: Path, model: type[T]) -> T:
+def read_declaration[T: Declaration](*, path: Path, model: type[T]) -> T:
     """Load a single YAML document with duplicate-key checks."""
     try:
-        raw: object = YAML(typ="safe").load(path.read_text(encoding="utf-8"))
-        return model.model_validate(raw)
+        raw: object = YAML(typ="safe").load(
+            stream=path.read_text(encoding="utf-8")
+        )
+        return model.model_validate(obj=raw)
     except (ValueError, YAMLError) as error:
         raise ValueError(f"{path}: {error}") from error
 
 
-def inside(root: Path, reference: str) -> Path:
+def inside(*, root: Path, reference: str) -> Path:
     """Resolve a path relative to the repository, confining symlink targets."""
     relative = Path(reference)
     path = (root / relative).resolve()
@@ -133,8 +135,8 @@ def inside(root: Path, reference: str) -> Path:
 
 
 def project_archive(
-    directory: Path,
     *,
+    directory: Path,
     files: Sequence[str],
     menu: dict[str, str] | None,
     has_webserver: bool | None,
@@ -183,7 +185,7 @@ class PreparedStarter:
 
 
 def prepare_starter(
-    directory: Path, *, declaration: QuestionManifest
+    *, directory: Path, declaration: QuestionManifest
 ) -> PreparedStarter:
     """Prepare archive bytes and project settings from one declaration."""
     item = declaration
@@ -203,7 +205,7 @@ def prepare_starter(
     archive = None
     if item.archive_files is not None:
         archive = project_archive(
-            directory,
+            directory=directory,
             files=item.archive_files,
             menu=menu,
             has_webserver=has_webserver,
@@ -224,22 +226,24 @@ def prepare_starter(
 
 def load_starter(*, manifest: Path) -> PreparedStarter:
     """Load a question manifest and prepare its archive and project settings."""
-    declaration = read_declaration(manifest, QuestionManifest)
-    return prepare_starter(manifest.parent, declaration=declaration)
+    declaration = read_declaration(path=manifest, model=QuestionManifest)
+    return prepare_starter(directory=manifest.parent, declaration=declaration)
 
 
 def render_problem_statement(
-    statement: str, *, format: Literal["plain", "markdown"] = "plain"
+    *, statement: str, format: Literal["plain", "markdown"] = "plain"
 ) -> str:
     """Render a problem statement in its declared format."""
     if format == "markdown":
         return (
-            MarkdownIt("commonmark", {"html": False}).render(statement).strip()
+            MarkdownIt(config="commonmark", options_update={"html": False})
+            .render(src=statement)
+            .strip()
         )
     return statement
 
 
-def _source_asset(directory: Path, reference: str, *, root: Path) -> Path:
+def _source_asset(*, directory: Path, reference: str, root: Path) -> Path:
     relative = Path(reference)
     path = (directory / relative).resolve()
     if relative.anchor or not path.is_relative_to(root.resolve()):
@@ -250,8 +254,8 @@ def _source_asset(directory: Path, reference: str, *, root: Path) -> Path:
 
 
 def prepare_question(
-    path: Path,
     *,
+    path: Path,
     root: Path,
     declaration: QuestionManifest | None = None,
     custom_system_prompt: str | None = None,
@@ -261,7 +265,7 @@ def prepare_question(
     item = (
         declaration
         if declaration is not None
-        else read_declaration(path, QuestionManifest)
+        else read_declaration(path=path, model=QuestionManifest)
     )
     statement = item.problem_statement
     if item.problem_statement_file is not None:
@@ -271,12 +275,12 @@ def prepare_question(
             )
         statement = (
             _source_asset(
-                path.parent,
-                item.problem_statement_file,
+                directory=path.parent,
+                reference=item.problem_statement_file,
                 root=file_root or path.parent,
             )
             .read_bytes()
-            .decode("utf-8")
+            .decode(encoding="utf-8")
         )
         if not statement.strip():
             raise ValueError(f"{path}: problem_statement_file is empty")
@@ -285,7 +289,7 @@ def prepare_question(
             f"{path}: set problem_statement or problem_statement_file"
         )
     statement = render_problem_statement(
-        statement, format=item.problem_statement_format
+        statement=statement, format=item.problem_statement_format
     )
     notes = item.internal_notes
     if item.internal_notes_file is not None:
@@ -301,19 +305,21 @@ def prepare_question(
         )
         notes = (
             _source_asset(
-                notes_root,
-                item.internal_notes_file,
+                directory=notes_root,
+                reference=item.internal_notes_file,
                 root=(file_root or notes_root)
                 if notes_root == path.parent
                 else notes_root,
             )
             .read_bytes()
-            .decode("utf-8")
+            .decode(encoding="utf-8")
         )
     prompt = custom_system_prompt
     if prompt is None and item.system_prompt_files is not None:
         parts = [
-            inside(root, entry).read_bytes().decode("utf-8")
+            inside(root=root, reference=entry)
+            .read_bytes()
+            .decode(encoding="utf-8")
             for entry in item.system_prompt_files
         ]
         prompt = "\n\n".join(parts)
@@ -321,7 +327,7 @@ def prepare_question(
             question_type=item.question_type, custom_system_prompt=prompt
         )
 
-    starter = prepare_starter(path.parent, declaration=item)
+    starter = prepare_starter(directory=path.parent, declaration=item)
     return PreparedQuestion(
         path=path,
         declaration=item,

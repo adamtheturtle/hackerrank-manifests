@@ -72,7 +72,13 @@ forbidden_modules = [
 
 [tool.pydoclint]
 arg-type-hints-in-docstring = false
+check-return-types = false
 check-style-mismatch = true
+check-yield-types = false
 include-stub-files = true
 should-declare-assert-error-if-assert-statement-exists = true
 style = "google"
+
+[tool.strict_kwargs]
+select = [ "ALL" ]
+ignore_names = [ "builtins.str" ]

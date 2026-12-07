@@ -68,7 +68,7 @@ def declaration(tmp_path: Path) -> Path:
 def test_validate(
     declaration: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    main(["validate", str(declaration)])
+    main(argv=["validate", str(declaration)])
     assert (
         capsys.readouterr().out == "Validated 1 questions and 1 templates.\n"
     )
@@ -81,7 +81,7 @@ def test_validate_displays_question_preparation_context(
     (project / "app.py").unlink()
 
     with pytest.raises(SystemExit) as failure:
-        main(["validate", str(declaration)])
+        main(argv=["validate", str(declaration)])
 
     assert failure.value.code == 1
     assert (
@@ -97,11 +97,11 @@ def test_reject_outside_repository(declaration: Path) -> None:
         encoding="utf-8",
     )
     with pytest.raises(ValueError, match="repository-relative"):
-        Repository.load(declaration)
+        Repository.load(root=declaration)
 
 
 def test_validate_archive_and_notes(declaration: Path) -> None:
-    (project,) = Repository.load(declaration).questions
+    (project,) = Repository.load(root=declaration).questions
     assert project.changes.internal_notes == "<p>Private guide</p>"
     assert (
         project.changes.problem_statement
@@ -136,7 +136,9 @@ def test_bootstrap_then_sync(
     declaration: Path, publishing_client: MagicMock
 ) -> None:
     client = publishing_client
-    Repository.load(declaration).publish(client, create_missing=True)
+    Repository.load(root=declaration).publish(
+        client=client, create_missing=True
+    )
     client.interview_templates.create.assert_called_once_with(
         name="Backend interview", role_id=None, question_ids=[13, 21]
     )
@@ -157,7 +159,7 @@ def test_bootstrap_then_sync(
         "---\n# Greeting exercise\nversion: 1\nquestion_id: '21'\n"
     )
 
-    Repository.load(declaration).publish(client)
+    Repository.load(root=declaration).publish(client=client)
     client.questions.create.assert_called_once()
     client.interview_templates.create.assert_called_once()
     client.interview_templates.reconcile_question_order.assert_called_with(
@@ -192,8 +194,8 @@ def test_retries_partial_publication_using_recorded_id(
     manifest = declaration / "greeting/hackerrank-question.yml"
 
     with pytest.raises(HackerRankError) as failure:
-        Repository.load(declaration).publish(
-            publishing_client, create_missing=True
+        Repository.load(root=declaration).publish(
+            client=publishing_client, create_missing=True
         )
 
     assert failure.value.__notes__ == [
@@ -204,8 +206,8 @@ def test_retries_partial_publication_using_recorded_id(
     publishing_client.interview_templates.create.assert_not_called()
 
     action.side_effect = None
-    Repository.load(declaration).publish(
-        publishing_client, create_missing=True
+    Repository.load(root=declaration).publish(
+        client=publishing_client, create_missing=True
     )
 
     publishing_client.questions.create.assert_called_once()
@@ -247,7 +249,7 @@ def test_design_html_files(tmp_path: Path) -> None:
         ),
         encoding="utf-8",
     )
-    (question,) = Repository.load(tmp_path).questions
+    (question,) = Repository.load(root=tmp_path).questions
     assert question.changes.problem_statement == statement.decode("utf-8")
     assert question.changes.internal_notes == notes.decode("utf-8")
     assert question.archive is None
@@ -256,9 +258,9 @@ def test_design_html_files(tmp_path: Path) -> None:
 def test_render_problem_statement_treats_raw_html_as_text() -> None:
     """Markdown formatting preserves markup as literal text when requested."""
     text = "**Example** <b>HTML</b>"
-    assert render_problem_statement(text) == text
+    assert render_problem_statement(statement=text) == text
     assert (
-        render_problem_statement(text, format="markdown")
+        render_problem_statement(statement=text, format="markdown")
         == "<p><strong>Example</strong> &lt;b&gt;HTML&lt;/b&gt;</p>"
     )
 
@@ -266,6 +268,8 @@ def test_render_problem_statement_treats_raw_html_as_text() -> None:
 def test_archive_command_outputs_zip(
     declaration: Path, capsysbinary: pytest.CaptureFixture[bytes]
 ) -> None:
-    main(["archive", str(declaration / "greeting/hackerrank-question.yml")])
+    main(
+        argv=["archive", str(declaration / "greeting/hackerrank-question.yml")]
+    )
     with ZipFile(BytesIO(capsysbinary.readouterr().out)) as archive:
         assert set(archive.namelist()) == {"app.py", "hackerrank.yml"}

@@ -15,7 +15,7 @@ from hackerrank_manifests.manifests import Archive as Archive
 
 
 @contextmanager
-def publication_step(context: str) -> Generator[None]:
+def publication_step(*, context: str) -> Generator[None]:
     """Annotate a failure while preserving the original exception type."""
     try:
         yield
@@ -34,7 +34,7 @@ class NamedRecord(Protocol):
     def id(self) -> str: ...
 
 
-def unique_id(records: Iterable[NamedRecord], *, name: str) -> str | None:
+def unique_id(*, records: Iterable[NamedRecord], name: str) -> str | None:
     """Return the sole exact match or raise on an ambiguous name."""
     matches = [record.id for record in records if record.name == name]
     if len(matches) > 1:
@@ -42,7 +42,7 @@ def unique_id(records: Iterable[NamedRecord], *, name: str) -> str | None:
     return next(iter(matches), None)
 
 
-def _missing_question(question_id: str) -> ValueError:
+def _missing_question(*, question_id: str) -> ValueError:
     return ValueError(
         f"HackerRank question {question_id} returned 404. "
         "Check the question list with status=archived before treating "
@@ -51,8 +51,8 @@ def _missing_question(question_id: str) -> ValueError:
 
 
 def require_active_question(
-    client: HackerRank,
     *,
+    client: HackerRank,
     question_id: str,
     newly_created: bool = False,
     expected_type: QuestionType | None = None,
@@ -66,7 +66,7 @@ def require_active_question(
         else:
             result = client.questions.get(question_id=question_id)
     except NotFoundError as error:
-        raise _missing_question(question_id) from error
+        raise _missing_question(question_id=question_id) from error
     if result.status != "active":
         raise ValueError(
             f"HackerRank question {question_id} has status {result.status!r}; "
@@ -80,7 +80,7 @@ def require_active_question(
 
 
 def upload_archive(
-    client: HackerRank, archive: Archive, *, question_id: str
+    *, client: HackerRank, archive: Archive, question_id: str
 ) -> None:
     """Replace a question's project archive with prepared bytes."""
     client.questions.upload_project_zip(
@@ -91,8 +91,8 @@ def upload_archive(
 
 
 def create_question(
-    client: HackerRank,
     *,
+    client: HackerRank,
     question_type: QuestionType,
     changes: QuestionChanges,
     environment_name: str | None = None,
@@ -138,8 +138,8 @@ def create_question(
 
 
 def publish_question(
-    client: HackerRank,
     *,
+    client: HackerRank,
     question_id: str,
     changes: QuestionChanges,
     archive: Archive | None,
@@ -149,23 +149,25 @@ def publish_question(
     """Verify the target, replace its starter archive, then update metadata."""
     if archive is not None or newly_created:
         with publication_step(
-            f"Failed to verify visibility of question {question_id}"
+            context=f"Failed to verify visibility of question {question_id}"
         ):
             require_active_question(
-                client,
+                client=client,
                 question_id=question_id,
                 newly_created=newly_created,
                 expected_type=expected_type,
             )
     if archive is not None:
         with publication_step(
-            f"Failed to upload project archive for question {question_id}"
+            context=f"Failed to upload project archive for question {question_id}"
         ):
-            upload_archive(client, archive, question_id=question_id)
+            upload_archive(
+                client=client, archive=archive, question_id=question_id
+            )
     context = f"Failed to update metadata for question {question_id}"
     if archive is not None:
         context += " after the project archive upload succeeded"
-    with publication_step(context):
+    with publication_step(context=context):
         try:
             client.questions.update_metadata(
                 question_id=question_id,
@@ -176,7 +178,7 @@ def publish_question(
                 else expected_type.value,
             )
         except NotFoundError as error:
-            raise _missing_question(question_id) from error
+            raise _missing_question(question_id=question_id) from error
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -190,8 +192,8 @@ class Template:
 
 
 def publish_template(
-    client: HackerRank,
     *,
+    client: HackerRank,
     template_id: str | None,
     template: Template,
     record_id: Callable[[str], None],
@@ -234,7 +236,7 @@ class TeamGrant(Protocol):
 
 
 def share_template(
-    client: HackerRank, *, template_id: str, teams: Sequence[TeamGrant]
+    *, client: HackerRank, template_id: str, teams: Sequence[TeamGrant]
 ) -> None:
     """Upsert roles for the declared teams while preserving other grants."""
     if not teams:

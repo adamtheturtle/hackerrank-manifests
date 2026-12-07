@@ -70,7 +70,7 @@ def test_inspect_includes_linked_identity_and_previews(
     tree: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     main(
-        [
+        argv=[
             "inspect",
             "--root",
             str(tree),
@@ -99,7 +99,7 @@ def test_prompt_uses_selected_variant_and_preserves_fragment_bytes(
     tree: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     main(
-        [
+        argv=[
             "prompt",
             "--root",
             str(tree),
@@ -175,7 +175,10 @@ def test_publish_guidelines_updates_existing_metadata_only(
         problem_statement="Build it.",
     )
     publish_guidelines(
-        client, root=tree, mappings=tree / "guides", output=tree / "output"
+        client=client,
+        root=tree,
+        mappings=tree / "guides",
+        output=tree / "output",
     )
     client.questions.update_metadata.assert_called_once_with(
         question_id="13",
@@ -210,7 +213,7 @@ def test_inspect_rejects_empty_or_ambiguous_mappings(
     )
     with pytest.raises(SystemExit) as failure:
         main(
-            [
+            argv=[
                 "inspect",
                 "--root",
                 str(tree),
@@ -241,7 +244,7 @@ def test_orphans_ignores_managed_and_unrelated_records(
         InterviewTemplate(id="43", name="Example template"),
     ]
     report_orphans(
-        client,
+        client=client,
         root=tree,
         source=tree / "projects",
         delete_templates=delete_templates,

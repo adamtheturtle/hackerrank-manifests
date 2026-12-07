@@ -77,10 +77,10 @@ class Workspaces(Declaration):
     languages: dict[str, Workspace]
 
 
-def load_config(path: Path) -> SourceConfig:
+def load_config(*, path: Path) -> SourceConfig:
     """Read the source publishing settings."""
-    with path.open("rb") as stream:
-        return SourceConfig.model_validate(tomllib.load(stream))
+    with path.open(mode="rb") as stream:
+        return SourceConfig.model_validate(obj=tomllib.load(stream))
 
 
 class Source:
@@ -95,17 +95,23 @@ class Source:
     ) -> None:
         self.root = root.resolve(strict=True)
         self.config = config
-        self.source = inside(self.root, config.source_directory)
+        self.source = inside(root=self.root, reference=config.source_directory)
         self.guidelines = GuidelineArtifacts(
-            output=inside(self.root, config.guideline_directory),
-            mappings=inside(self.root, config.guideline_source_directory)
+            output=inside(
+                root=self.root, reference=config.guideline_directory
+            ),
+            mappings=inside(
+                root=self.root, reference=config.guideline_source_directory
+            )
             if config.guideline_source_directory is not None
             else None,
-            index=inside(self.root, config.guideline_index)
+            index=inside(root=self.root, reference=config.guideline_index)
             if config.guideline_index is not None
             else None,
         )
-        self.workspace_path = inside(self.root, config.language_workspaces)
+        self.workspace_path = inside(
+            root=self.root, reference=config.language_workspaces
+        )
         self.adopt_questions_by_name = (
             config.adopt_questions_by_name
             if adopt_by_name is None
@@ -120,10 +126,13 @@ class Source:
             raise ValueError(f"Expected a source directory: {self.source}")
         errors: list[str] = []
         checked_questions: dict[Path, bool] = {}
-        for path in sorted(self.source.rglob("hackerrank-question.yml")):
+        for path in sorted(
+            self.source.rglob(pattern="hackerrank-question.yml")
+        ):
             try:
                 resolved = inside(
-                    self.source, path.relative_to(self.source).as_posix()
+                    root=self.source,
+                    reference=path.relative_to(self.source).as_posix(),
                 )
                 checked_questions[resolved] = (
                     self._question(resolved).archive is not None
@@ -131,14 +140,17 @@ class Source:
             except (OSError, ValueError) as error:
                 errors.append(f"{path}: {error}")
         for path in sorted(
-            self.source.rglob("hackerrank-interview-template*.yml")
+            self.source.rglob(pattern="hackerrank-interview-template*.yml")
         ):
             try:
                 template = inside(
-                    self.source, path.relative_to(self.source).as_posix()
+                    root=self.source,
+                    reference=path.relative_to(self.source).as_posix(),
                 )
                 self._references(
-                    read_declaration(template, TemplateManifest),
+                    manifest=read_declaration(
+                        path=template, model=TemplateManifest
+                    ),
                     checked_questions=checked_questions,
                 )
             except (OSError, ValueError) as error:
@@ -146,15 +158,17 @@ class Source:
         if errors:
             raise ValueError("\n".join(errors))
 
-    def _question(self, path: Path) -> PreparedQuestion:
-        item = read_declaration(path, QuestionManifest)
+    def _question(self, path: Path, /) -> PreparedQuestion:
+        item = read_declaration(path=path, model=QuestionManifest)
         prompt = (
             None
             if item.question_type is QuestionType.DESIGN
-            else render_system_prompt(self.root, item.system_prompt_files)
+            else render_system_prompt(
+                root=self.root, files=item.system_prompt_files
+            )
         )
         return prepare_question(
-            path,
+            path=path,
             root=self.root,
             declaration=item,
             custom_system_prompt=prompt,
@@ -165,8 +179,8 @@ class Source:
         """Discover all source manifests without reading generated HTML."""
         return Publication.discover(
             root=self.source,
-            read_question_id=lambda path: (
-                read_declaration(path, QuestionManifest).question_id
+            read_question_id=lambda path, /: (
+                read_declaration(path=path, model=QuestionManifest).question_id
             ),
             prepare_question=self._question,
             load_template=self._template,
@@ -179,25 +193,25 @@ class Source:
         paths: set[Path] = set()
         references: set[Path] = set()
         for template in self.source.rglob(
-            "hackerrank-interview-template*.yml"
+            pattern="hackerrank-interview-template*.yml"
         ):
-            item = read_declaration(template, TemplateManifest)
+            item = read_declaration(path=template, model=TemplateManifest)
             references.update(
-                inside(self.root, ref)
+                inside(root=self.root, reference=ref)
                 for ref in item.questions
                 if isinstance(ref, str)
                 and ref.endswith("-interviewer-guideline.yml")
             )
         for path in sorted(references):
-            guide = read_declaration(path, Guideline)
+            guide = read_declaration(path=path, model=Guideline)
             paths.update(
-                self.guidelines.path(path, language=view.language)
+                self.guidelines.path(mapping=path, language=view.language)
                 for view in [*guide.questions, *guide.previews]
             )
-        self.guidelines.check(paths)
+        self.guidelines.check(paths=paths)
 
-    def _template(self, path: Path) -> TemplatePublication:
-        manifest = read_declaration(path, TemplateManifest)
+    def _template(self, path: Path, /) -> TemplatePublication:
+        manifest = read_declaration(path=path, model=TemplateManifest)
         return TemplatePublication(
             path=path,
             name=manifest.name,
@@ -205,14 +219,14 @@ class Source:
             role_id=manifest.role_id,
             scorecard_id=manifest.scorecard_id,
             teams=manifest.shared_teams,
-            questions=partial(self._references, manifest),
+            questions=partial(self._references, manifest=manifest),
             adopt_by_name=self.adopt_by_name,
         )
 
     def _references(
         self,
-        manifest: TemplateManifest,
         *,
+        manifest: TemplateManifest,
         checked_questions: dict[Path, bool] | None = None,
     ) -> TemplateQuestions:
         projects: list[Path] = []
@@ -223,19 +237,25 @@ class Source:
             if isinstance(reference, ExistingQuestion):
                 entries.append(int(reference.question_id))
                 continue
-            path = inside(self.root, reference)
+            path = inside(root=self.root, reference=reference)
             if path in seen:
                 continue
             seen.add(path)
             if path.name.endswith("-interviewer-guideline.yml"):
-                guide = read_declaration(path, Guideline)
+                guide = read_declaration(path=path, model=Guideline)
                 for view in [*guide.questions, *guide.previews]:
                     if checked_questions is not None:
                         self._validate_view(
-                            view, guide.question_type, checked_questions
+                            view=view,
+                            question_type=guide.question_type,
+                            checked_questions=checked_questions,
                         )
                     entries.append(
-                        self._variant(path, guide.question_type, view)
+                        self._variant(
+                            path=path,
+                            declared_type=guide.question_type,
+                            view=view,
+                        )
                     )
             else:
                 if (
@@ -246,7 +266,7 @@ class Source:
                         self._question(path).archive is not None
                     )
                 projects.append(path)
-                question = read_declaration(path, QuestionManifest)
+                question = read_declaration(path=path, model=QuestionManifest)
                 if question.question_id is None:
                     missing.append(path)
                 else:
@@ -258,9 +278,11 @@ class Source:
             publisher=self.variants,
         )
 
-    def _workspace(self, view: View) -> Workspace:
+    def _workspace(self, *, view: View) -> Workspace:
         key = view.workspace or view.language
-        workspaces = read_declaration(self.workspace_path, Workspaces)
+        workspaces = read_declaration(
+            path=self.workspace_path, model=Workspaces
+        )
         try:
             return workspaces.languages[key]
         except KeyError as error:
@@ -268,31 +290,40 @@ class Source:
 
     def _validate_view(
         self,
+        *,
         view: View | ProjectView,
         question_type: QuestionType,
         checked_questions: dict[Path, bool],
     ) -> None:
         if isinstance(view, ProjectView):
-            path = inside(self.root, view.project)
+            path = inside(root=self.root, reference=view.project)
         else:
-            render_system_prompt(self.root, view.system_prompt_files)
+            render_system_prompt(
+                root=self.root, files=view.system_prompt_files
+            )
             if question_type is QuestionType.WHITEBOARD:
                 return
-            path = inside(self.root, self._workspace(view).starter)
+            path = inside(
+                root=self.root, reference=self._workspace(view=view).starter
+            )
         if path not in checked_questions:
             checked_questions[path] = self._question(path).archive is not None
         if isinstance(view, View) and not checked_questions[path]:
             raise ValueError(f"{path}: workspace starter has no archive")
 
     def _variant(
-        self, path: Path, declared_type: QuestionType, view: View | ProjectView
+        self,
+        *,
+        path: Path,
+        declared_type: QuestionType,
+        view: View | ProjectView,
     ) -> QuestionVariant:
-        view = resolve_view(self.root, view)
+        view = resolve_view(root=self.root, view=view)
         linked = view.project is not None
         record_id = (
             partial(
                 record_remote_id,
-                path,
+                path=path,
                 field="question_id",
                 language=view.language,
             )
@@ -308,35 +339,42 @@ class Source:
             publish=partial(
                 sync_variant,
                 record_id=record_id,
-                prepare=partial(
-                    self._content, path, declared_type, view, linked
+                prepare=lambda current, /: self._content(
+                    path=path,
+                    declared_type=declared_type,
+                    view=view,
+                    linked=linked,
+                    current=current,
                 ),
             ),
         )
 
     def _content(
         self,
+        *,
         path: Path,
         declared_type: QuestionType,
         view: View,
         linked: bool,
         current: Question | None,
     ) -> VariantContent:
-        notes = self.guidelines.path(path, language=view.language).read_text(
-            encoding="utf-8"
+        notes = self.guidelines.path(
+            mapping=path, language=view.language
+        ).read_text(encoding="utf-8")
+        question_type = self._variant_type(
+            declared=declared_type, current=current, linked=linked
         )
-        question_type = self._variant_type(declared_type, current, linked)
         workspace = None
         if not linked and question_type is not QuestionType.WHITEBOARD:
-            workspace = self._workspace(view)
+            workspace = self._workspace(view=view)
         starter_path = (
-            inside(self.root, workspace.starter)
+            inside(root=self.root, reference=workspace.starter)
             if workspace is not None
             and question_type is QuestionType.FULLSTACK
             else None
         )
         starter = (
-            read_declaration(starter_path, QuestionManifest)
+            read_declaration(path=starter_path, model=QuestionManifest)
             if starter_path is not None
             else None
         )
@@ -363,11 +401,11 @@ class Source:
                 }
             )
             prepared = prepare_question(
-                starter_path,
+                path=starter_path,
                 root=self.root,
                 declaration=project,
                 custom_system_prompt=render_system_prompt(
-                    self.root, view.system_prompt_files
+                    root=self.root, files=view.system_prompt_files
                 ),
             )
             return VariantSeed(
@@ -376,13 +414,13 @@ class Source:
                 environment_name=project.environment_name,
             )
 
-        def changes(question: Question) -> QuestionChanges:
+        def changes(question: Question, /) -> QuestionChanges:
             return guideline_changes(
-                question,
+                question=question,
                 view=view,
                 notes=notes,
                 prompt=render_system_prompt(
-                    self.root, view.system_prompt_files
+                    root=self.root, files=view.system_prompt_files
                 )
                 if question.supports_custom_system_prompt
                 else None,
@@ -393,7 +431,9 @@ class Source:
             changes=changes,
             seed=seed,
             replacement=partial(
-                prepare_starter, starter_path.parent, declaration=starter
+                prepare_starter,
+                directory=starter_path.parent,
+                declaration=starter,
             )
             if starter_path is not None and starter is not None
             else None,
@@ -404,12 +444,12 @@ class Source:
 
     @staticmethod
     def _variant_type(
-        declared: QuestionType, current: Question | None, linked: bool
+        *, declared: QuestionType, current: Question | None, linked: bool
     ) -> QuestionType:
         if current is None:
             return declared
         if linked:
-            return QuestionType(current.type)
+            return QuestionType(value=current.type)
         if (
             declared is QuestionType.CODE
             and current.type == QuestionType.FULLSTACK.value
