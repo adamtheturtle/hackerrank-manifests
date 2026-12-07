@@ -20,6 +20,7 @@ from hackerrank_manifests.publishing import (
     TeamGrant,
     Template,
     create_question,
+    publication_step,
     publish_question,
     publish_template,
     require_active_question,
@@ -63,46 +64,66 @@ def sync_question(
             log(f"Skipped {question.path}: missing question_id")
             return None
         if adopt_by_name:
-            question_id = unique_id(
-                client.questions.iter_all(status="active"),
-                name=declaration.name,
-            )
+            with publication_step(
+                f"Failed to look up an existing question for {question.path}"
+            ):
+                question_id = unique_id(
+                    client.questions.iter_all(status="active"),
+                    name=declaration.name,
+                )
         if question_id is None:
-            question_id = create_question(
-                client,
-                changes=question.changes,
-                question_type=declaration.question_type,
-                environment_name=declaration.environment_name,
-            )
+            with publication_step(
+                f"Failed to create a question for {question.path}"
+            ):
+                question_id = create_question(
+                    client,
+                    changes=question.changes,
+                    question_type=declaration.question_type,
+                    environment_name=declaration.environment_name,
+                )
             created = True
         else:
-            require_active_question(
-                client,
-                question_id=question_id,
-                expected_type=declaration.question_type,
+            with publication_step(
+                f"Failed to verify question {question_id} for {question.path}"
+            ):
+                require_active_question(
+                    client,
+                    question_id=question_id,
+                    expected_type=declaration.question_type,
+                )
+        with publication_step(
+            f"Failed to record question ID {question_id} in {question.path}"
+        ):
+            record_remote_id(
+                question.path, field="question_id", value=question_id
             )
-        record_remote_id(question.path, field="question_id", value=question_id)
     if (
         declaration.question_type is QuestionType.DESIGN
         and question.archive is None
     ):
         if not created:
-            client.questions.update_metadata(
+            with publication_step(
+                f"Failed to update metadata for question {question_id} ({question.path})"
+            ):
+                client.questions.update_metadata(
+                    question_id=question_id,
+                    changes=question.changes,
+                    skip_unchanged=True,
+                    expected_type=declaration.question_type.value,
+                    expected_status="active",
+                )
+    else:
+        with publication_step(f"Question manifest: {question.path}"):
+            publish_question(
+                client,
                 question_id=question_id,
                 changes=question.changes,
-                skip_unchanged=True,
-                expected_type=declaration.question_type.value,
-                expected_status="active",
+                archive=question.archive,
+                newly_created=created,
+                expected_type=declaration.question_type
+                if verify_type
+                else None,
             )
-    else:
-        publish_question(
-            client,
-            question_id=question_id,
-            changes=question.changes,
-            archive=question.archive,
-            newly_created=created,
-            expected_type=declaration.question_type if verify_type else None,
-        )
     log(f"Published question {question_id}: {declaration.name}")
     return question_id
 
@@ -416,9 +437,13 @@ class Publication:
             *, client: HackerRank, path: Path, create_missing: bool
         ) -> None:
             if create_missing or question_ids[path] is not None:
+                with publication_step(
+                    f"Failed to prepare question from {path}"
+                ):
+                    question = prepare_question(path)
                 sync_question(
                     client=client,
-                    question=prepare_question(path),
+                    question=question,
                     create_missing=create_missing,
                     adopt_by_name=adopt_by_name,
                     verify_type=verify_type,
