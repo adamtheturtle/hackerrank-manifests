@@ -291,6 +291,7 @@ class TemplatePublication:
     role_id: str | None = None
     scorecard_id: int | None = None
     teams: Sequence[tuple[str, str]] = ()
+    adopt_by_name: bool = True
 
     def publish(
         self,
@@ -306,13 +307,14 @@ class TemplatePublication:
             if not create_missing:
                 log(f"Skipped {self.path}: missing template_id")
                 return
-            template_id = unique_id(
-                client.interview_templates.iter_all(), name=self.name
-            )
-            if template_id is not None:
-                record_remote_id(
-                    self.path, field="template_id", value=template_id
+            if self.adopt_by_name:
+                template_id = unique_id(
+                    client.interview_templates.iter_all(), name=self.name
                 )
+                if template_id is not None:
+                    record_remote_id(
+                        self.path, field="template_id", value=template_id
+                    )
         questions = self.questions()
         if questions.missing_projects:
             raise ValueError(
@@ -506,6 +508,7 @@ class VariantPublisher:
     """Apply custom updates once per source and question in a publication."""
 
     published: dict[str, tuple[Path, str]] = field(default_factory=dict)
+    adopt_by_name: bool = True
 
     def publish(
         self,
@@ -516,7 +519,7 @@ class VariantPublisher:
         shard: Shard | None,
     ) -> list[int]:
         """Resolve named questions, process the shard, and preserve order."""
-        needs_lookup = any(
+        needs_lookup = self.adopt_by_name and any(
             isinstance(entry, QuestionVariant) and entry.question_id is None
             for entry in entries
         )
