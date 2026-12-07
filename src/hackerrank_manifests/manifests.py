@@ -17,8 +17,6 @@ from pydantic import BaseModel, ConfigDict, Field
 from ruamel.yaml import YAML
 from ruamel.yaml.error import YAMLError
 
-from hackerrank_manifests.publishing import Archive
-
 type RemoteID = Annotated[str, Field(strict=True, pattern=r"^[0-9]+$")]
 type Nonempty = Annotated[str, Field(min_length=1)]
 
@@ -96,6 +94,14 @@ class TemplateManifest(Declaration):
         list[Nonempty | ExistingQuestion], Field(min_length=1)
     ]
     shared_teams: list[SharedTeam] = Field(default_factory=list)
+
+
+@dataclass(frozen=True, kw_only=True)
+class Archive:
+    """The filename and bytes of a prepared ZIP archive."""
+
+    filename: str
+    content: bytes
 
 
 @dataclass(frozen=True, kw_only=True)
