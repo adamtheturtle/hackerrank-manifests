@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+from textwrap import dedent
 from unittest.mock import MagicMock
 
 import pytest
@@ -17,31 +18,37 @@ from hackerrank_manifests.orphans import report_orphans
 @pytest.fixture
 def tree(tmp_path: Path) -> Path:
     files = {
-        "projects/hackerrank-question.yml": """\
-version: 1
-question_id: '13'
-name: Example
-question_type: fullstack
-problem_statement: Build it.
-recommended_duration: 30
-system_prompt_files: [prompts/base.md, prompts/hints.md]
-""",
-        "projects/hackerrank-interview-template.yml": """\
-version: 1
-template_id: '42'
-name: Example template
-questions: [guides/guide-interviewer-guideline.yml]
-""",
-        "guides/guide-interviewer-guideline.yml": """\
-version: 1
-question_type: fullstack
-questions:
-  - language: python
-    project: projects/hackerrank-question.yml
-previews:
-  - language: java
-    name: Preview
-""",
+        "projects/hackerrank-question.yml": dedent(
+            text="""\
+            version: 1
+            question_id: '13'
+            name: Example
+            question_type: fullstack
+            problem_statement: Build it.
+            recommended_duration: 30
+            system_prompt_files: [prompts/base.md, prompts/hints.md]
+        """
+        ),
+        "projects/hackerrank-interview-template.yml": dedent(
+            text="""\
+            version: 1
+            template_id: '42'
+            name: Example template
+            questions: [guides/guide-interviewer-guideline.yml]
+        """
+        ),
+        "guides/guide-interviewer-guideline.yml": dedent(
+            text="""\
+            version: 1
+            question_type: fullstack
+            questions:
+              - language: python
+                project: projects/hackerrank-question.yml
+            previews:
+              - language: java
+                name: Preview
+        """
+        ),
         "output/guide/python.html": "<p>Example guidance.</p>",
         "prompts/base.md": "Base.\n",
         "prompts/hints.md": "Use examples.\r\n",

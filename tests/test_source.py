@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+from textwrap import dedent
 from unittest.mock import MagicMock
 
 import pytest
@@ -17,26 +18,32 @@ from hackerrank_manifests.sync import Shard
 def tree(tmp_path: Path) -> Path:
     """A source tree with a generated question and an opaque template role."""
     files = {
-        "settings.toml": """
-source_directory = "questions"
-guideline_directory = "build/notes"
-language_workspaces = "questions/workspaces.yml"
-""",
+        "settings.toml": dedent(
+            text="""
+            source_directory = "questions"
+            guideline_directory = "build/notes"
+            language_workspaces = "questions/workspaces.yml"
+        """
+        ),
         "prompts/base.md": "Base instructions.\n",
         "prompts/extra.md": "Use examples.\r\n",
-        "questions/hackerrank-interview-template.yml": """
-version: 1
-template_id: '91'
-name: Discussion
-role_id: role-example
-questions: [guide-interviewer-guideline.yml]
-""",
-        "guide-interviewer-guideline.yml": """
-version: 1
-question_type: whiteboard
-questions:
-  - {language: general, name: Discussion, question_id: '35'}
-""",
+        "questions/hackerrank-interview-template.yml": dedent(
+            text="""
+            version: 1
+            template_id: '91'
+            name: Discussion
+            role_id: role-example
+            questions: [guide-interviewer-guideline.yml]
+        """
+        ),
+        "guide-interviewer-guideline.yml": dedent(
+            text="""
+            version: 1
+            question_type: whiteboard
+            questions:
+              - {language: general, name: Discussion, question_id: '35'}
+        """
+        ),
         "build/notes/guide/general.html": "<p>Example guidance.</p>",
     }
     for name, content in files.items():
@@ -155,26 +162,30 @@ def test_validate_source_reports_invalid_question_assets(
     design = tree / "questions/design"
     design.mkdir()
     (design / "hackerrank-question.yml").write_text(
-        """\
-version: 1
-name: Design
-question_type: design
-recommended_duration: 30
-problem_statement_file: missing.html
-""",
+        dedent(
+            text="""\
+            version: 1
+            name: Design
+            question_type: design
+            recommended_duration: 30
+            problem_statement_file: missing.html
+        """
+        ),
         encoding="utf-8",
     )
     project = tree / "questions/project"
     project.mkdir()
     (project / "hackerrank-question.yml").write_text(
-        """\
-version: 1
-name: Project
-question_type: fullstack
-recommended_duration: 30
-problem_statement: Build it.
-archive_files: [missing.py]
-""",
+        dedent(
+            text="""\
+            version: 1
+            name: Project
+            question_type: fullstack
+            recommended_duration: 30
+            problem_statement: Build it.
+            archive_files: [missing.py]
+        """
+        ),
         encoding="utf-8",
     )
     with pytest.raises(SystemExit) as failure:
@@ -235,15 +246,17 @@ def test_option_question_can_share_html_within_the_source_tree(
     question.parent.mkdir()
     (tree / "questions/statement.html").write_bytes(b"<p>Design it.</p>\r\n")
     question.write_text(
-        """\
-version: 1
-question_id: '35'
-name: Design
-question_type: design
-languages: [html]
-recommended_duration: 30
-problem_statement_file: ../statement.html
-""",
+        dedent(
+            text="""\
+            version: 1
+            question_id: '35'
+            name: Design
+            question_type: design
+            languages: [html]
+            recommended_duration: 30
+            problem_statement_file: ../statement.html
+        """
+        ),
         encoding="utf-8",
     )
     source = Source(root=tree, config=load_config(tree / "settings.toml"))
@@ -260,14 +273,16 @@ problem_statement_file: ../statement.html
 
 def test_bootstrap_generated_whiteboard_question(tree: Path) -> None:
     (tree / "guide-interviewer-guideline.yml").write_text(
-        """\
-version: 1
-question_type: whiteboard
-previews:
-  - language: general
-    name: Discussion
-    problem_statement: Describe your design.
-""",
+        dedent(
+            text="""\
+            version: 1
+            question_type: whiteboard
+            previews:
+              - language: general
+                name: Discussion
+                problem_statement: Describe your design.
+        """
+        ),
         encoding="utf-8",
     )
     current = Question(
@@ -314,13 +329,15 @@ def test_bootstrap_generated_project_with_workspace_and_prompt(
     tree: Path, prompt_files: str, expected_prompt: str | None
 ) -> None:
     (tree / "guide-interviewer-guideline.yml").write_text(
-        """\
-version: 1
-question_type: fullstack
-previews:
-  - language: general
-    name: Discussion
-"""
+        dedent(
+            text="""\
+            version: 1
+            question_type: fullstack
+            previews:
+              - language: general
+                name: Discussion
+        """
+        )
         + prompt_files,
         encoding="utf-8",
     )
@@ -332,16 +349,18 @@ previews:
     project.mkdir()
     (project / "app.py").write_bytes(b"pass\n")
     (project / "starter.yml").write_text(
-        """\
-version: 1
-question_type: fullstack
-name: Starter
-problem_statement: Build it.
-recommended_duration: 30
-environment_name: Python
-archive_files: [app.py]
-system_prompt_files: [prompts/base.md]
-""",
+        dedent(
+            text="""\
+            version: 1
+            question_type: fullstack
+            name: Starter
+            problem_statement: Build it.
+            recommended_duration: 30
+            environment_name: Python
+            archive_files: [app.py]
+            system_prompt_files: [prompts/base.md]
+        """
+        ),
         encoding="utf-8",
     )
     current = Question(
