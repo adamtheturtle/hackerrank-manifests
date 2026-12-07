@@ -216,13 +216,26 @@ def test_orphans_ignores_managed_and_unrelated_records(
 def test_inspect_unprovisioned_linked_question(tmp_path: Path) -> None:
     project = tmp_path / "hackerrank-question.yml"
     project.write_text(
-        "version: 1\nquestion_type: fullstack\nname: Project\n"
-        "recommended_duration: 30\nproblem_statement: Build it.\n",
+        dedent(
+            text="""\
+            version: 1
+            question_type: fullstack
+            name: Project
+            recommended_duration: 30
+            problem_statement: Build it.
+        """
+        ),
         encoding="utf-8",
     )
     (tmp_path / "guide-interviewer-guideline.yml").write_text(
-        "version: 1\nquestion_type: fullstack\nquestions:\n"
-        "  - {language: python, project: hackerrank-question.yml}\n",
+        dedent(
+            text="""\
+            version: 1
+            question_type: fullstack
+            questions:
+              - {language: python, project: hackerrank-question.yml}
+        """
+        ),
         encoding="utf-8",
     )
     index = inspect_manifests(root=tmp_path, source=tmp_path, guides=tmp_path)
