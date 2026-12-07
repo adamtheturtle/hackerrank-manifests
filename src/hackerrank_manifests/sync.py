@@ -149,11 +149,18 @@ class VariantContent:
     default_duration: int = 60
 
 
+class RecordVariantID(Protocol):
+    """Persist a newly assigned question ID in its declaration."""
+
+    def __call__(self, *, value: str) -> None: ...
+
+
 def sync_variant(
     client: HackerRank,
     question_id: str | None,
     *,
     prepare: Callable[[Question | None], VariantContent],
+    record_id: RecordVariantID | None = None,
 ) -> str:
     """Provision or update a generated variant against an active question."""
     current = (
@@ -170,6 +177,8 @@ def sync_variant(
             changes=seed.changes,
             environment_name=seed.environment_name,
         )
+        if record_id is not None:
+            record_id(value=question_id)
         if seed.archive is not None:
             seed.archive.upload(client, question_id=question_id)
         current = require_active_question(
@@ -383,6 +392,7 @@ class Publication:
     question_ids: dict[Path, str | None]
     upload_question: QuestionUpload
     templates: Sequence[TemplatePublication]
+    preflight: Callable[[], None] | None = None
 
     @classmethod
     def discover(  # noqa: NTR001
@@ -392,6 +402,7 @@ class Publication:
         read_question_id: Callable[[Path], str | None],
         prepare_question: Callable[[Path], PreparedQuestion],
         load_template: Callable[[Path], TemplatePublication],
+        preflight: Callable[[], None] | None = None,
         adopt_by_name: bool = True,
         verify_type: bool = True,
     ) -> Publication:
@@ -418,6 +429,7 @@ class Publication:
         return cls(
             question_ids=question_ids,
             upload_question=upload,
+            preflight=preflight,
             templates=[
                 load_template(path)
                 for path in sorted(
@@ -482,6 +494,8 @@ class Publication:
                 "Sharded publishing requires recorded IDs and resolved references"
             )
         if not templates_only:
+            if self.preflight is not None:
+                self.preflight()
             for path, question_id in self.question_ids.items():
                 if shard is None or (
                     question_id is not None and shard.contains(question_id)
@@ -552,6 +566,7 @@ class QuestionVariant:
     name: str
     question_id: str | None
     publish: Callable[[HackerRank, str | None], str]
+    record_id: RecordVariantID | None = None
 
 
 @dataclass
@@ -612,6 +627,12 @@ class VariantPublisher:
                 resolved = entry.publish(client, question_id)
                 if question_id is None:
                     names.append((entry.name, resolved))
+                elif (
+                    create_missing
+                    and entry.question_id is None
+                    and entry.record_id is not None
+                ):
+                    entry.record_id(value=resolved)
                 self.published[resolved] = origin
                 question_id = resolved
             ids.append(int(question_id))

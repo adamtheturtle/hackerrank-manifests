@@ -7,10 +7,12 @@ from pydantic import BaseModel
 
 from hackerrank_manifests.guidelines import (
     ResolvedGuideline,
+    ResolvedView,
     render_system_prompt,
     resolve_guideline,
 )
 from hackerrank_manifests.manifests import (
+    ExistingQuestion,
     QuestionManifest,
     TemplateManifest,
     inside,
@@ -33,6 +35,27 @@ class ManifestIndex(BaseModel):
     questions: dict[str, QuestionIdentity]
     templates: dict[str, TemplateManifest]
     guidelines: dict[str, ResolvedGuideline]
+
+    def template_questions(
+        self, *, template: str
+    ) -> list[QuestionIdentity | ResolvedView | ExistingQuestion]:
+        """Resolve ordered references, including external IDs and guide variants."""
+        entries: list[QuestionIdentity | ResolvedView | ExistingQuestion] = []
+        seen: set[str] = set()
+        for reference in self.templates[template].questions:
+            if isinstance(reference, ExistingQuestion):
+                entries.append(reference)
+                continue
+            if reference in seen:
+                continue
+            seen.add(reference)
+            if reference in self.guidelines:
+                guide = self.guidelines[reference]
+                entries.extend(guide.questions)
+                entries.extend(guide.previews)
+            else:
+                entries.append(self.questions[reference])
+        return entries
 
 
 def inspect_manifests(

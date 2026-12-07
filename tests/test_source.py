@@ -292,6 +292,10 @@ previews:
         == "Describe your design."
     )
 
+    assert "question_id: '35'" in (
+        tree / "guide-interviewer-guideline.yml"
+    ).read_text(encoding="utf-8")
+
 
 @pytest.mark.parametrize(
     ("prompt_files", "expected_prompt"),
@@ -365,3 +369,25 @@ system_prompt_files: [prompts/base.md]
         ].internal_notes
         == "<p>Example guidance.</p>"
     )
+
+
+@pytest.mark.parametrize("inventory", [None, "[]"])
+def test_missing_guideline_artifacts_prevent_remote_writes(
+    tree: Path, inventory: str | None
+) -> None:
+    if inventory is None:
+        (tree / "build/notes/guide/general.html").unlink()
+        expected = "general.html"
+    else:
+        (tree / "build/notes/index.json").write_text(
+            inventory, encoding="utf-8"
+        )
+        with (tree / "settings.toml").open("a", encoding="utf-8") as settings:
+            settings.write('guideline_index = "build/notes/index.json"\n')
+        expected = "missing guideline export notes/guide/general.html"
+    source = Source(root=tree, config=load_config(tree / "settings.toml"))
+    with HackerRank(api_key="synthetic") as sdk:
+        client = MagicMock(spec=sdk)
+    with pytest.raises((OSError, ValueError), match=expected):
+        source.publication().publish(client)
+    assert not client.mock_calls

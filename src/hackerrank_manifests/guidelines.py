@@ -9,6 +9,7 @@ from hackerrank.question_validation import validate_custom_system_prompt
 from hackerrank.types import Question, QuestionChanges, QuestionType
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from hackerrank_manifests.artifacts import GuidelineArtifacts
 from hackerrank_manifests.manifests import (
     Declaration,
     QuestionManifest,
@@ -81,10 +82,8 @@ def resolve_view(root: Path, view: View | ProjectView) -> ResolvedView:
         return ResolvedView.model_validate(view.model_dump())
     path = inside(root, view.project)
     question = read_declaration(path, QuestionManifest)
-    if question.question_id is None or question.problem_statement is None:
-        raise ValueError(
-            f"{path}: a linked project requires an ID and a statement"
-        )
+    if question.problem_statement is None:
+        raise ValueError(f"{path}: a linked project requires a statement")
     return ResolvedView(
         language=view.language,
         project=view.project,
@@ -161,18 +160,22 @@ class _PreparedGuideline:
 
 
 def publish_guidelines(
-    client: HackerRank, *, root: Path, mappings: Path, output: Path
+    client: HackerRank,
+    *,
+    root: Path,
+    mappings: Path,
+    output: Path,
+    index: Path | None = None,
 ) -> None:
     """Update existing questions from rendered notes and declared metadata."""
     targets: dict[str, _PreparedGuideline] = {}
+    artifacts = GuidelineArtifacts(
+        output=output, mappings=mappings, index=index
+    )
+    paths: set[Path] = set()
     for candidate in sorted(mappings.rglob("*-interviewer-guideline.yml")):
         path = inside(root, candidate.relative_to(root).as_posix())
         guide = resolve_guideline(root, path)
-        document = (
-            path.relative_to(mappings)
-            .as_posix()
-            .removesuffix("-interviewer-guideline.yml")
-        )
         for view in guide.questions:
             if view.question_id is None:
                 raise ValueError(f"{path}: {view.name} requires a question_id")
@@ -180,14 +183,15 @@ def publish_guidelines(
                 raise ValueError(
                     f"{path}: duplicate question {view.question_id}"
                 )
-            notes = inside(
-                inside(output, document), f"{view.language}.html"
-            ).read_text(encoding="utf-8")
+            fragment = artifacts.path(path, language=view.language)
+            paths.add(fragment)
+            notes = fragment.read_text(encoding="utf-8")
             targets[view.question_id] = _PreparedGuideline(
                 view=view,
                 notes=notes,
                 prompt=render_system_prompt(root, view.system_prompt_files),
             )
+    artifacts.check(paths)
     for question_id, target in targets.items():
         question = require_active_question(client, question_id=question_id)
         client.questions.update_metadata(
