@@ -73,3 +73,16 @@ hooks = [
     require_serial = true,
   },
 ]
+
+[[repos]]
+repo = "local"
+
+[[repos.hooks]]
+id = "import-linter"
+name = "Import Linter"
+entry = "uv run --locked --group=dev lint-imports --no-cache"
+language = "system"
+pass_filenames = false
+always_run = true
+stages = ["pre-commit"]
+groups = ["lint-pre-commit"]
