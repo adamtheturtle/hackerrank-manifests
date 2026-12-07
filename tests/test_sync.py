@@ -13,7 +13,7 @@ from hackerrank_manifests.manifests import (
     QuestionManifest,
     SharedTeam,
 )
-from hackerrank_manifests.publishing import Archive
+from hackerrank_manifests.publishing import Archive, publish_question
 from hackerrank_manifests.sync import (
     Publication,
     QuestionVariant,
@@ -271,3 +271,23 @@ def test_named_variant_reuses_an_active_question(tmp_path: Path) -> None:
     ) == [9, 9]
     client.questions.iter_all.assert_called_once_with(status="active")
     send.assert_called_once_with(client, "9")
+
+
+def test_metadata_only_publish_uses_sdk_preconditions() -> None:
+    with HackerRank(api_key="synthetic") as sdk:
+        client = MagicMock(spec=sdk)
+    changes = QuestionChanges(name="Updated")
+    publish_question(
+        client,
+        question_id="15",
+        changes=changes,
+        archive=None,
+        expected_type=QuestionType.WHITEBOARD,
+    )
+    client.questions.get.assert_not_called()
+    client.questions.update_metadata.assert_called_once_with(
+        question_id="15",
+        changes=changes,
+        expected_status="active",
+        expected_type="whiteboard",
+    )
