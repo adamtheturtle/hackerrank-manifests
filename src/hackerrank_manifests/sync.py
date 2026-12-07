@@ -25,6 +25,7 @@ from hackerrank_manifests.publishing import (
     require_active_question,
     share_template,
     unique_id,
+    upload_archive,
 )
 
 
@@ -117,7 +118,7 @@ def stage_replacement_starter(
     """Upload a starter and return its settings while retaining question content."""
     if starter.archive is None:
         raise ValueError("A replacement starter requires an archive")
-    starter.archive.upload(client, question_id=question_id)
+    upload_archive(client, starter.archive, question_id=question_id)
     return replace(
         starter.changes,
         problem_statement="" if current.problem_statement is None else None,
@@ -181,7 +182,7 @@ def sync_variant(
         if record_id is not None:
             record_id(value=question_id)
         if seed.archive is not None:
-            seed.archive.upload(client, question_id=question_id)
+            upload_archive(client, seed.archive, question_id=question_id)
         current = require_active_question(
             client, question_id=question_id, newly_created=True
         )
@@ -231,6 +232,15 @@ class QuestionUpload(Protocol):
 
 
 @dataclass(frozen=True, kw_only=True)
+class UnresolvedVariant:
+    """A guideline variant whose remote question ID is missing."""
+
+    manifest: Path
+    language: str
+    name: str
+
+
+@dataclass(frozen=True, kw_only=True)
 class TemplateQuestions:
     """Ordered references and optional updates to apply before publication.
 
@@ -243,6 +253,7 @@ class TemplateQuestions:
     unresolved: bool = False
     missing_projects: Sequence[Path] = ()
     update: TemplateUpdates | None = None
+    unresolved_variants: Sequence[UnresolvedVariant] = ()
 
     @classmethod
     def from_variants(
@@ -268,6 +279,16 @@ class TemplateQuestions:
             ),
             unresolved=bool(missing_projects) or None in values,
             update=partial(publisher.publish, entries=entries),
+            unresolved_variants=[
+                UnresolvedVariant(
+                    manifest=entry.source,
+                    language=entry.variant,
+                    name=entry.name,
+                )
+                for entry in entries
+                if isinstance(entry, QuestionVariant)
+                and entry.question_id is None
+            ],
         )
 
     def publish(
@@ -292,6 +313,7 @@ class TemplatePublication:
     role_id: str | None = None
     scorecard_id: int | None = None
     teams: Sequence[TeamGrant] = ()
+    adopt_by_name: bool = True
 
     def publish(
         self,
@@ -307,13 +329,14 @@ class TemplatePublication:
             if not create_missing:
                 log(f"Skipped {self.path}: missing template_id")
                 return
-            template_id = unique_id(
-                client.interview_templates.iter_all(), name=self.name
-            )
-            if template_id is not None:
-                record_remote_id(
-                    self.path, field="template_id", value=template_id
+            if self.adopt_by_name:
+                template_id = unique_id(
+                    client.interview_templates.iter_all(), name=self.name
                 )
+                if template_id is not None:
+                    record_remote_id(
+                        self.path, field="template_id", value=template_id
+                    )
         questions = self.questions()
         if questions.missing_projects:
             raise ValueError(
@@ -342,6 +365,28 @@ class TemplatePublication:
         )
         log(f"Published template {template_id}: {self.name}")
         share_template(client, template_id=template_id, teams=self.teams)
+
+
+@dataclass(frozen=True, kw_only=True)
+class PublicationPlan:
+    """Local records and references that need attention before sharding."""
+
+    missing_question_ids: list[Path]
+    missing_template_ids: list[Path]
+    unresolved_templates: list[Path]
+    unresolved_variants: list[UnresolvedVariant]
+    external_projects: list[Path]
+
+    @property
+    def can_shard(self) -> bool:
+        """Whether all targets and question jobs are known."""
+        return not (
+            self.missing_question_ids
+            or self.missing_template_ids
+            or self.unresolved_templates
+            or self.unresolved_variants
+            or self.external_projects
+        )
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -397,21 +442,47 @@ class Publication:
             ],
         )
 
+    def plan(self) -> PublicationPlan:
+        """Describe outstanding IDs and references without contacting HackerRank."""
+        unresolved_templates: list[Path] = []
+        external_projects: set[Path] = set()
+        unresolved_variants: dict[UnresolvedVariant, None] = {}
+        for template in self.templates:
+            questions = template.questions()
+            if questions.unresolved:
+                unresolved_templates.append(template.path)
+            unresolved_variants.update(
+                dict.fromkeys(questions.unresolved_variants)
+            )
+            external_projects.update(
+                path
+                for path in questions.project_paths
+                if path not in self.question_ids
+            )
+        return PublicationPlan(
+            missing_question_ids=[
+                path
+                for path, question_id in self.question_ids.items()
+                if question_id is None
+            ],
+            missing_template_ids=[
+                template.path
+                for template in self.templates
+                if template.template_id is None
+            ],
+            unresolved_templates=unresolved_templates,
+            unresolved_variants=list(unresolved_variants),
+            external_projects=sorted(external_projects),
+        )
+
     @property
     def can_shard(self) -> bool:
         """Require recorded IDs and a complete question phase before sharding."""
         if None in self.question_ids.values():
             return False
-        for template in self.templates:
-            if template.template_id is None:
-                return False
-            questions = template.questions()
-            if questions.unresolved or any(
-                path not in self.question_ids
-                for path in questions.project_paths
-            ):
-                return False
-        return True
+        if any(template.template_id is None for template in self.templates):
+            return False
+        return self.plan().can_shard
 
     def publish(
         self,
@@ -507,6 +578,7 @@ class VariantPublisher:
     """Apply custom updates once per source and question in a publication."""
 
     published: dict[str, tuple[Path, str]] = field(default_factory=dict)
+    adopt_by_name: bool = True
 
     def publish(
         self,
@@ -517,7 +589,7 @@ class VariantPublisher:
         shard: Shard | None,
     ) -> list[int]:
         """Resolve named questions, process the shard, and preserve order."""
-        needs_lookup = any(
+        needs_lookup = self.adopt_by_name and any(
             isinstance(entry, QuestionVariant) and entry.question_id is None
             for entry in entries
         )

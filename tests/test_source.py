@@ -1,5 +1,6 @@
 """Exercise the CLI source configuration with generated content."""
 
+import json
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -59,6 +60,47 @@ def test_check_sharding_without_built_notes(
         ]
     )
     assert capsys.readouterr().out == "true\n"
+
+
+def test_publish_plan_explains_missing_template_id(
+    tree: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    template = tree / "questions/hackerrank-interview-template.yml"
+    template.write_text(
+        template.read_text(encoding="utf-8").replace(
+            "template_id: '91'\n", ""
+        ),
+        encoding="utf-8",
+    )
+    (tree / "build/notes/guide/general.html").unlink()
+    main(
+        ["sync", str(tree), "--config", str(tree / "settings.toml"), "--plan"]
+    )
+    assert json.loads(capsys.readouterr().out) == {
+        "can_shard": False,
+        "missing_question_ids": [],
+        "missing_template_ids": [str(template)],
+        "unresolved_templates": [],
+        "unresolved_variants": [],
+        "external_projects": [],
+    }
+
+
+def test_publish_plan_names_unprovisioned_variants(tree: Path) -> None:
+    mapping = tree / "guide-interviewer-guideline.yml"
+    mapping.write_text(
+        mapping.read_text(encoding="utf-8").replace(", question_id: '35'", ""),
+        encoding="utf-8",
+    )
+    plan = (
+        Source(root=tree, config=load_config(tree / "settings.toml"))
+        .publication()
+        .plan()
+    )
+    [variant] = plan.unresolved_variants
+    assert variant.manifest == mapping
+    assert variant.language == "general"
+    assert variant.name == "Discussion"
 
 
 def test_validate_source_without_built_notes(
@@ -242,9 +284,12 @@ previews:
     client.questions.create.return_value = current
     client.questions.wait_until_readable.return_value = current
     Source(
-        root=tree, config=load_config(tree / "settings.toml")
+        root=tree,
+        config=load_config(tree / "settings.toml"),
+        adopt_by_name=False,
     ).publication().publish(client, create_missing=True)
 
+    client.questions.iter_all.assert_not_called()
     assert (
         client.questions.create.call_args.kwargs["problem_statement"]
         == "Describe your design."

@@ -10,6 +10,8 @@ from hackerrank.client import HackerRank
 from hackerrank.exceptions import NotFoundError
 from hackerrank.types import JSONValue, Question, QuestionChanges, QuestionType
 
+from hackerrank_manifests.manifests import Archive as Archive
+
 
 class NamedRecord(Protocol):
     """A record that has a name and a stable account identifier."""
@@ -66,18 +68,15 @@ def require_active_question(
     return result
 
 
-@dataclass(frozen=True, kw_only=True)
-class Archive:
-    """An archive prepared before issuing any remote writes."""
-
-    filename: str
-    content: bytes
-
-    def upload(self, client: HackerRank, *, question_id: str) -> None:
-        """Replace the archive for the specified question."""
-        client.questions.upload_project_zip(
-            question_id=question_id, file=self.content, filename=self.filename
-        )
+def upload_archive(
+    client: HackerRank, archive: Archive, *, question_id: str
+) -> None:
+    """Replace a question's project archive with prepared bytes."""
+    client.questions.upload_project_zip(
+        question_id=question_id,
+        file=archive.content,
+        filename=archive.filename,
+    )
 
 
 def create_question(
@@ -145,7 +144,7 @@ def publish_question(
             expected_type=expected_type,
         )
     if archive is not None:
-        archive.upload(client, question_id=question_id)
+        upload_archive(client, archive, question_id=question_id)
     try:
         client.questions.update_metadata(
             question_id=question_id,
