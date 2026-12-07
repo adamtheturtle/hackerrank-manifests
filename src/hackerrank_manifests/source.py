@@ -9,6 +9,7 @@ from pathlib import Path
 from hackerrank.types import Question, QuestionChanges, QuestionType
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
+from hackerrank_manifests.artifacts import GuidelineArtifacts
 from hackerrank_manifests.guidelines import (
     Guideline,
     ProjectView,
@@ -17,6 +18,7 @@ from hackerrank_manifests.guidelines import (
     render_system_prompt,
     resolve_view,
 )
+from hackerrank_manifests.ids import record_remote_id
 from hackerrank_manifests.manifests import (
     Declaration,
     ExistingQuestion,
@@ -47,6 +49,8 @@ class SourceConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     source_directory: str
     guideline_directory: str
+    guideline_source_directory: str | None = None
+    guideline_index: str | None = None
     language_workspaces: str
     adopt_questions_by_name: bool = True
     verify_project_type: bool = True
@@ -92,7 +96,15 @@ class Source:
         self.root = root.resolve(strict=True)
         self.config = config
         self.source = inside(self.root, config.source_directory)
-        self.guidelines = inside(self.root, config.guideline_directory)
+        self.guidelines = GuidelineArtifacts(
+            output=inside(self.root, config.guideline_directory),
+            mappings=inside(self.root, config.guideline_source_directory)
+            if config.guideline_source_directory is not None
+            else None,
+            index=inside(self.root, config.guideline_index)
+            if config.guideline_index is not None
+            else None,
+        )
         self.workspace_path = inside(self.root, config.language_workspaces)
         self.adopt_questions_by_name = (
             config.adopt_questions_by_name
@@ -159,8 +171,30 @@ class Source:
             prepare_question=self._question,
             load_template=self._template,
             adopt_by_name=self.adopt_questions_by_name,
+            preflight=self._preflight_guidelines,
             verify_type=self.config.verify_project_type,
         )
+
+    def _preflight_guidelines(self) -> None:
+        paths: set[Path] = set()
+        references: set[Path] = set()
+        for template in self.source.rglob(
+            "hackerrank-interview-template*.yml"
+        ):
+            item = read_declaration(template, TemplateManifest)
+            references.update(
+                inside(self.root, ref)
+                for ref in item.questions
+                if isinstance(ref, str)
+                and ref.endswith("-interviewer-guideline.yml")
+            )
+        for path in sorted(references):
+            guide = read_declaration(path, Guideline)
+            paths.update(
+                self.guidelines.path(path, language=view.language)
+                for view in [*guide.questions, *guide.previews]
+            )
+        self.guidelines.check(paths)
 
     def _template(self, path: Path) -> TemplatePublication:  # noqa: NTR001
         manifest = read_declaration(path, TemplateManifest)
@@ -255,13 +289,25 @@ class Source:
     ) -> QuestionVariant:
         view = resolve_view(self.root, view)
         linked = view.project is not None
+        record_id = (
+            partial(
+                record_remote_id,
+                path,
+                field="question_id",
+                language=view.language,
+            )
+            if view.question_id is None and not linked
+            else None
+        )
         return QuestionVariant(
             source=path,
             variant=view.language,
             name=view.name,
             question_id=view.question_id,
+            record_id=record_id,
             publish=partial(
                 sync_variant,
+                record_id=record_id,
                 prepare=partial(
                     self._content, path, declared_type, view, linked
                 ),
@@ -276,10 +322,9 @@ class Source:
         linked: bool,
         current: Question | None,
     ) -> VariantContent:
-        notes = inside(
-            self.guidelines,
-            f"{path.stem.removesuffix('-interviewer-guideline')}/{view.language}.html",
-        ).read_text(encoding="utf-8")
+        notes = self.guidelines.path(path, language=view.language).read_text(
+            encoding="utf-8"
+        )
         question_type = self._variant_type(declared_type, current, linked)
         workspace = None
         if not linked and question_type is not QuestionType.WHITEBOARD:

@@ -14,12 +14,7 @@ from hackerrank.transports import HTTPX2Transport
 
 from hackerrank_manifests.guidelines import publish_guidelines
 from hackerrank_manifests.inspection import inspect_manifests, inspect_prompt
-from hackerrank_manifests.manifests import (
-    QuestionManifest,
-    inside,
-    prepare_starter,
-    read_declaration,
-)
+from hackerrank_manifests.manifests import inside, load_starter
 from hackerrank_manifests.orphans import report_orphans
 from hackerrank_manifests.project_validation import validate_project
 from hackerrank_manifests.repository import Repository
@@ -96,6 +91,9 @@ def main(argv: Sequence[str] | None = None) -> None:
     orphans.add_argument("--delete-templates", action="store_true")
     guidelines.add_argument("--guides", required=True)
     guidelines.add_argument("--output", required=True, type=Path)
+    guidelines.add_argument(
+        "--index", type=Path, help="Sphinx export inventory"
+    )
     prompt.add_argument("manifest")
     prompt.add_argument("--language")
     arguments = parser.parse_args(argv)
@@ -143,14 +141,12 @@ def main(argv: Sequence[str] | None = None) -> None:
                     root=root,
                     mappings=inside(root, arguments.guides),
                     output=arguments.output.resolve(),
+                    index=arguments.index,
                 )
             return
         if arguments.command == "archive":
             path = arguments.manifest
-            project = prepare_starter(
-                path.parent,
-                declaration=read_declaration(path, QuestionManifest),
-            )
+            project = load_starter(manifest=path)
             if project.archive is None:
                 raise ValueError(f"{path}: no starter archive is declared")
             sys.stdout.buffer.write(project.archive.content)
