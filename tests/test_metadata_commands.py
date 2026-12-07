@@ -10,6 +10,7 @@ from hackerrank.types import InterviewTemplate, Question, QuestionChanges
 
 from hackerrank_manifests.cli import main
 from hackerrank_manifests.guidelines import publish_guidelines
+from hackerrank_manifests.inspection import inspect_manifests
 from hackerrank_manifests.orphans import report_orphans
 
 
@@ -203,3 +204,21 @@ def test_orphans_ignores_managed_and_unrelated_records(
     else:
         assert "Orphan interview template 43:" in output
         client.interview_templates.delete.assert_not_called()
+
+
+def test_inspect_unprovisioned_linked_question(tmp_path: Path) -> None:
+    project = tmp_path / "hackerrank-question.yml"
+    project.write_text(
+        "version: 1\nquestion_type: fullstack\nname: Project\n"
+        "recommended_duration: 30\nproblem_statement: Build it.\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "guide-interviewer-guideline.yml").write_text(
+        "version: 1\nquestion_type: fullstack\nquestions:\n"
+        "  - {language: python, project: hackerrank-question.yml}\n",
+        encoding="utf-8",
+    )
+    index = inspect_manifests(root=tmp_path, source=tmp_path, guides=tmp_path)
+    [question] = index.guidelines["guide-interviewer-guideline.yml"].questions
+    assert question.name == "Project"
+    assert question.question_id is None

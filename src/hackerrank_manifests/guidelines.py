@@ -81,10 +81,8 @@ def resolve_view(root: Path, view: View | ProjectView) -> ResolvedView:
         return ResolvedView.model_validate(view.model_dump())
     path = inside(root, view.project)
     question = read_declaration(path, QuestionManifest)
-    if question.question_id is None or question.problem_statement is None:
-        raise ValueError(
-            f"{path}: a linked project requires an ID and a statement"
-        )
+    if question.problem_statement is None:
+        raise ValueError(f"{path}: a linked project requires a statement")
     return ResolvedView(
         language=view.language,
         project=view.project,
