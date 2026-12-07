@@ -169,7 +169,6 @@ def sync_variant(
         else None
     )
     content = prepare(current)
-    created = question_id is None
     if question_id is None:
         seed = content.seed()
         question_id = create_question(
@@ -190,8 +189,6 @@ def sync_variant(
         raise ValueError(
             f"{current.name} has type {current.type!r}, expected {content.question_type.value!r}"
         )
-    if record_id is not None and not created:
-        record_id(value=question_id)
     changes = content.changes(current)
     if content.replacement is not None:
         starter = stage_replacement_starter(
@@ -496,6 +493,7 @@ class QuestionVariant:
     name: str
     question_id: str | None
     publish: Callable[[HackerRank, str | None], str]
+    record_id: RecordVariantID | None = None
 
 
 @dataclass
@@ -556,6 +554,12 @@ class VariantPublisher:
                 resolved = entry.publish(client, question_id)
                 if question_id is None:
                     names.append((entry.name, resolved))
+                elif (
+                    create_missing
+                    and entry.question_id is None
+                    and entry.record_id is not None
+                ):
+                    entry.record_id(value=resolved)
                 self.published[resolved] = origin
                 question_id = resolved
             ids.append(int(question_id))
