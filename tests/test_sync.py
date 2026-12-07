@@ -68,7 +68,7 @@ def test_publish_shards_before_templates(tmp_path: Path) -> None:
     )
     client = MagicMock(spec=HackerRank(api_key="synthetic"))
 
-    publication.publish(client, shard=Shard(index=1, count=2))
+    publication.publish(client=client, shard=Shard(index=1, count=2))
 
     upload_project.assert_called_once_with(
         client=client, path=first, create_missing=False
@@ -77,8 +77,8 @@ def test_publish_shards_before_templates(tmp_path: Path) -> None:
     client.interview_templates.update.assert_not_called()
     client.questions.get.assert_not_called()
 
-    publication.publish(client, shard=Shard(index=0, count=2))
-    publication.publish(client, templates_only=True)
+    publication.publish(client=client, shard=Shard(index=0, count=2))
+    publication.publish(client=client, templates_only=True)
 
     assert [call.kwargs["path"] for call in upload_project.call_args_list] == [
         first,
@@ -108,7 +108,7 @@ def test_unrecorded_question_requires_serial_publication(
 
     assert not publisher.can_shard
     with pytest.raises(ValueError, match="requires recorded IDs"):
-        publisher.publish(client, shard=Shard(index=0, count=2))
+        publisher.publish(client=client, shard=Shard(index=0, count=2))
 
     upload_project.assert_not_called()
 
@@ -230,7 +230,7 @@ def test_template_requires_active_questions_and_deduplicates_before_sharing(
         id="93", type="code", name="Example", status="archived"
     )
     with pytest.raises(ValueError, match="only active questions"):
-        template.publish(client, create_missing=False)
+        template.publish(client=client, create_missing=False)
     client.interview_templates.update.assert_not_called()
 
     client.questions.get.return_value = Question(
@@ -240,7 +240,7 @@ def test_template_requires_active_questions_and_deduplicates_before_sharing(
     with pytest.raises(
         ValueError, match="No HackerRank team named Interviewers"
     ):
-        template.publish(client, create_missing=False)
+        template.publish(client=client, create_missing=False)
     client.interview_templates.reconcile_question_order.assert_called_once_with(
         template_id="8", question_ids=[93]
     )
@@ -278,7 +278,7 @@ def test_metadata_only_publish_uses_sdk_preconditions() -> None:
         client = MagicMock(spec=sdk)
     changes = QuestionChanges(name="Updated")
     publish_question(
-        client,
+        client=client,
         question_id="15",
         changes=changes,
         archive=None,

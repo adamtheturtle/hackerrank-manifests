@@ -25,28 +25,28 @@ from hackerrank_manifests.source import Source, load_config
 from hackerrank_manifests.sync import Shard
 
 
-def _api_token(parser: ArgumentParser) -> str:
-    token = os.environ.get("HACKERRANK_API_TOKEN", "").strip()
+def _api_token(*, parser: ArgumentParser) -> str:
+    token = os.environ.get(key="HACKERRANK_API_TOKEN", default="").strip()
     if not token:
-        parser.error("Set HACKERRANK_API_TOKEN to access the account.")
+        parser.error(message="Set HACKERRANK_API_TOKEN to access the account.")
     return token
 
 
 def _exit_with_error(
-    parser: ArgumentParser, error: Exception, message: str
+    *, parser: ArgumentParser, error: Exception, message: str
 ) -> NoReturn:
     notes = error.__notes__ if hasattr(error, "__notes__") else ()
-    parser.exit(1, "\n".join((message, *notes)) + "\n")
+    parser.exit(status=1, message="\n".join((message, *notes)) + "\n")
 
 
-def main(argv: Sequence[str] | None = None) -> None:
+def main(*, argv: Sequence[str] | None = None) -> None:
     """Run an offline validation or publish to the account in the environment."""
     parser = ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     validate = commands.add_parser(
-        "validate", help="Validate YAML and local files"
+        name="validate", help="Validate YAML and local files"
     )
-    sync = commands.add_parser("sync", help="Publish declared content")
+    sync = commands.add_parser(name="sync", help="Publish declared content")
     for command in (validate, sync):
         command.add_argument("root", nargs="?", type=Path, default=Path.cwd())
         command.add_argument(
@@ -74,11 +74,13 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     modes.add_argument("--templates-only", action="store_true")
     archive = commands.add_parser(
-        "archive", help="Write one configured starter ZIP to standard output"
+        name="archive",
+        help="Write one configured starter ZIP to standard output",
     )
     archive.add_argument("manifest", type=Path)
     project = commands.add_parser(
-        "validate-project", help="Run the menu commands from a starter archive"
+        name="validate-project",
+        help="Run the menu commands from a starter archive",
     )
     project.add_argument("manifest", type=Path)
     project.add_argument(
@@ -86,17 +88,18 @@ def main(argv: Sequence[str] | None = None) -> None:
         help="Shell command whose success confirms the Run command is ready",
     )
     inspect = commands.add_parser(
-        "inspect", help="Write resolved manifest metadata as JSON"
+        name="inspect", help="Write resolved manifest metadata as JSON"
     )
     orphans = commands.add_parser(
-        "orphans", help="Report account records replaced in local manifests"
+        name="orphans",
+        help="Report account records replaced in local manifests",
     )
     guidelines = commands.add_parser(
-        "publish-guidelines",
+        name="publish-guidelines",
         help="Update existing questions from generated guidelines",
     )
     prompt = commands.add_parser(
-        "prompt", help="Write a manifest's resolved prompts as JSON"
+        name="prompt", help="Write a manifest's resolved prompts as JSON"
     )
     for command in (inspect, orphans, guidelines, prompt):
         command.add_argument("--root", type=Path, default=Path.cwd())
@@ -111,14 +114,14 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     prompt.add_argument("manifest")
     prompt.add_argument("--language")
-    arguments = parser.parse_args(argv)
+    arguments = parser.parse_args(args=argv)
     try:
         if arguments.command == "inspect":
             root = arguments.root.resolve(strict=True)
             index = inspect_manifests(
                 root=root,
-                source=inside(root, arguments.source_directory),
-                guides=inside(root, arguments.guides)
+                source=inside(root=root, reference=arguments.source_directory),
+                guides=inside(root=root, reference=arguments.guides)
                 if arguments.guides
                 else None,
             )
@@ -135,11 +138,15 @@ def main(argv: Sequence[str] | None = None) -> None:
             return
         if arguments.command == "orphans":
             root = arguments.root.resolve(strict=True)
-            with HackerRank(api_key=_api_token(parser), retries=3) as client:
+            with HackerRank(
+                api_key=_api_token(parser=parser), retries=3
+            ) as client:
                 report_orphans(
-                    client,
+                    client=client,
                     root=root,
-                    source=inside(root, arguments.source_directory),
+                    source=inside(
+                        root=root, reference=arguments.source_directory
+                    ),
                     delete_templates=arguments.delete_templates,
                 )
             return
@@ -148,13 +155,15 @@ def main(argv: Sequence[str] | None = None) -> None:
             with (
                 HTTPX2Transport() as transport,
                 HackerRank(
-                    api_key=_api_token(parser), transport=transport, retries=2
+                    api_key=_api_token(parser=parser),
+                    transport=transport,
+                    retries=2,
                 ) as client,
             ):
                 publish_guidelines(
-                    client,
+                    client=client,
                     root=root,
-                    mappings=inside(root, arguments.guides),
+                    mappings=inside(root=root, reference=arguments.guides),
                     output=arguments.output.resolve(),
                     index=arguments.index,
                 )
@@ -168,18 +177,18 @@ def main(argv: Sequence[str] | None = None) -> None:
             return
         if arguments.command == "validate-project":
             validate_project(
-                arguments.manifest, ready_command=arguments.ready_command
+                path=arguments.manifest, ready_command=arguments.ready_command
             )
             return
 
         config = (
-            load_config(arguments.config)
+            load_config(path=arguments.config)
             if arguments.config is not None
             else None
         )
         if arguments.command == "validate":
             if config is None:
-                repository = Repository.load(arguments.root)
+                repository = Repository.load(root=arguments.root)
                 print(
                     f"Validated {len(repository.questions)} questions and {len(repository.templates)} templates."
                 )
@@ -212,12 +221,15 @@ def main(argv: Sequence[str] | None = None) -> None:
             or arguments.templates_only
             or shard is not None
         ) and publication is None:
-            parser.error("Publication planning and sharding require --config")
+            parser.error(
+                message="Publication planning and sharding require --config"
+            )
         if arguments.plan and publication is not None:
             plan = publication.plan()
             print(
                 json.dumps(
-                    {"can_shard": plan.can_shard, **asdict(plan)}, default=str
+                    obj={"can_shard": plan.can_shard, **asdict(obj=plan)},
+                    default=str,
                 )
             )
             return
@@ -230,9 +242,9 @@ def main(argv: Sequence[str] | None = None) -> None:
             and not publication.can_shard
         ):
             parser.error(
-                "Sharded publishing requires recorded IDs and resolved references"
+                message="Sharded publishing requires recorded IDs and resolved references"
             )
-        token = _api_token(parser)
+        token = _api_token(parser=parser)
         with ExitStack() as stack:
             transport = None
             if (
@@ -240,40 +252,40 @@ def main(argv: Sequence[str] | None = None) -> None:
                 and config.project_upload_timeout_seconds is not None
             ):
                 transport = stack.enter_context(
-                    HTTPX2Transport(
+                    cm=HTTPX2Transport(
                         project_upload_timeout=config.project_upload_timeout_seconds
                     )
                 )
             client = stack.enter_context(
-                HackerRank(api_key=token, retries=3, transport=transport)
+                cm=HackerRank(api_key=token, retries=3, transport=transport)
             )
             if publication is None:
-                Repository.load(arguments.root).publish(
-                    client,
+                Repository.load(root=arguments.root).publish(
+                    client=client,
                     create_missing=arguments.create_missing,
                     adopt_by_name=arguments.adopt_by_name is not False,
                 )
             else:
                 publication.publish(
-                    client,
+                    client=client,
                     create_missing=arguments.create_missing,
                     shard=shard,
                     templates_only=arguments.templates_only,
                 )
     except subprocess.CalledProcessError as error:
         _exit_with_error(
-            parser,
-            error,
-            f"HackerRank menu command failed with status {error.returncode}.",
+            parser=parser,
+            error=error,
+            message=f"HackerRank menu command failed with status {error.returncode}.",
         )
     except HackerRankError as error:
         _exit_with_error(
-            parser,
-            error,
-            f"HackerRank request failed (HTTP {error.status_code}).",
+            parser=parser,
+            error=error,
+            message=f"HackerRank request failed (HTTP {error.status_code}).",
         )
     except (OSError, ValueError, KeyError) as error:
-        _exit_with_error(parser, error, str(error))
+        _exit_with_error(parser=parser, error=error, message=str(error))
 
 
 if __name__ == "__main__":

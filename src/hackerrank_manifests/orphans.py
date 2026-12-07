@@ -20,7 +20,7 @@ class Record(Protocol):
 
 
 def _replacements[T: Record](
-    records: Iterable[T], declared: Iterable[tuple[str, str | None]]
+    *, records: Iterable[T], declared: Iterable[tuple[str, str | None]]
 ) -> list[T]:
     managed: dict[str, set[str]] = {}
     for name, identifier in declared:
@@ -34,17 +34,21 @@ def _replacements[T: Record](
 
 
 def report_orphans(
-    client: HackerRank, *, root: Path, source: Path, delete_templates: bool
+    *, client: HackerRank, root: Path, source: Path, delete_templates: bool
 ) -> None:
     """Report same-name replacements and optionally delete their templates."""
     index = inspect_manifests(root=root, source=source, guides=None)
     questions = _replacements(
-        client.questions.iter_all(status="active"),
-        ((item.name, item.question_id) for item in index.questions.values()),
+        records=client.questions.iter_all(status="active"),
+        declared=(
+            (item.name, item.question_id) for item in index.questions.values()
+        ),
     )
     templates = _replacements(
-        client.interview_templates.iter_all(),
-        ((item.name, item.template_id) for item in index.templates.values()),
+        records=client.interview_templates.iter_all(),
+        declared=(
+            (item.name, item.template_id) for item in index.templates.values()
+        ),
     )
     for question in questions:
         print(

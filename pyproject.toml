@@ -68,3 +68,7 @@ source_modules = [
 forbidden_modules = [
     "hackerrank_manifests.cli",
 ]
+
+[tool.strict_kwargs]
+select = [ "ALL" ]
+ignore_names = [ "builtins.str" ]

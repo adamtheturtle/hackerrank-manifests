@@ -58,7 +58,7 @@ def test_check_sharding_without_built_notes(
 ) -> None:
     (tree / "build/notes/guide/general.html").unlink()
     main(
-        [
+        argv=[
             "sync",
             str(tree),
             "--config",
@@ -81,7 +81,13 @@ def test_publish_plan_explains_missing_template_id(
     )
     (tree / "build/notes/guide/general.html").unlink()
     main(
-        ["sync", str(tree), "--config", str(tree / "settings.toml"), "--plan"]
+        argv=[
+            "sync",
+            str(tree),
+            "--config",
+            str(tree / "settings.toml"),
+            "--plan",
+        ]
     )
     assert json.loads(capsys.readouterr().out) == {
         "can_shard": False,
@@ -100,7 +106,7 @@ def test_publish_plan_names_unprovisioned_variants(tree: Path) -> None:
         encoding="utf-8",
     )
     plan = (
-        Source(root=tree, config=load_config(tree / "settings.toml"))
+        Source(root=tree, config=load_config(path=tree / "settings.toml"))
         .publication()
         .plan()
     )
@@ -114,7 +120,7 @@ def test_validate_source_without_built_notes(
     tree: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     (tree / "build/notes/guide/general.html").unlink()
-    main(["validate", str(tree), "--config", str(tree / "settings.toml")])
+    main(argv=["validate", str(tree), "--config", str(tree / "settings.toml")])
     assert (
         "Validated HackerRank question declarations" in capsys.readouterr().out
     )
@@ -151,7 +157,14 @@ def test_validate_source_reports_bad_references(
         "version: 1\nlanguages: {}\n", encoding="utf-8"
     )
     with pytest.raises(SystemExit) as failure:
-        main(["validate", str(tree), "--config", str(tree / "settings.toml")])
+        main(
+            argv=[
+                "validate",
+                str(tree),
+                "--config",
+                str(tree / "settings.toml"),
+            ]
+        )
     assert failure.value.code == 1
     assert error in capsys.readouterr().err
 
@@ -189,7 +202,14 @@ def test_validate_source_reports_invalid_question_assets(
         encoding="utf-8",
     )
     with pytest.raises(SystemExit) as failure:
-        main(["validate", str(tree), "--config", str(tree / "settings.toml")])
+        main(
+            argv=[
+                "validate",
+                str(tree),
+                "--config",
+                str(tree / "settings.toml"),
+            ]
+        )
     assert failure.value.code == 1
     errors = capsys.readouterr().err
     assert "missing.html" in errors
@@ -204,11 +224,11 @@ def test_load_project_upload_timeout_in_seconds(tree: Path, key: str) -> None:
     with config.open("a", encoding="utf-8") as settings:
         settings.write(f"{key} = 3.5\n")
 
-    assert load_config(config).project_upload_timeout_seconds == 3.5
+    assert load_config(path=config).project_upload_timeout_seconds == 3.5
 
 
 def test_publish_generated_notes_in_question_phase(tree: Path) -> None:
-    source = Source(root=tree, config=load_config(tree / "settings.toml"))
+    source = Source(root=tree, config=load_config(path=tree / "settings.toml"))
     with HackerRank(api_key="synthetic") as sdk:
         client = MagicMock(spec=sdk)
     client.questions.get.return_value = Question(
@@ -219,7 +239,7 @@ def test_publish_generated_notes_in_question_phase(tree: Path) -> None:
         recommended_duration=30,
         problem_statement="Discuss.",
     )
-    source.publication().publish(client)
+    source.publication().publish(client=client)
     client.questions.update_metadata.assert_called_once_with(
         question_id="35",
         changes=QuestionChanges(
@@ -259,10 +279,10 @@ def test_option_question_can_share_html_within_the_source_tree(
         ),
         encoding="utf-8",
     )
-    source = Source(root=tree, config=load_config(tree / "settings.toml"))
+    source = Source(root=tree, config=load_config(path=tree / "settings.toml"))
     with HackerRank(api_key="synthetic") as sdk:
         client = MagicMock(spec=sdk)
-    source.publication().publish(client, shard=Shard(index=1, count=2))
+    source.publication().publish(client=client, shard=Shard(index=1, count=2))
     assert (
         client.questions.update_metadata.call_args_list[0]
         .kwargs["changes"]
@@ -300,9 +320,9 @@ def test_bootstrap_generated_whiteboard_question(tree: Path) -> None:
     client.questions.wait_until_readable.return_value = current
     Source(
         root=tree,
-        config=load_config(tree / "settings.toml"),
+        config=load_config(path=tree / "settings.toml"),
         adopt_by_name=False,
-    ).publication().publish(client, create_missing=True)
+    ).publication().publish(client=client, create_missing=True)
 
     client.questions.iter_all.assert_not_called()
     assert (
@@ -378,8 +398,8 @@ def test_bootstrap_generated_project_with_workspace_and_prompt(
     client.questions.wait_until_readable.return_value = current
     client.environments.get_by_name.return_value.id = 7
     Source(
-        root=tree, config=load_config(tree / "settings.toml")
-    ).publication().publish(client, create_missing=True)
+        root=tree, config=load_config(path=tree / "settings.toml")
+    ).publication().publish(client=client, create_missing=True)
     assert (
         client.questions.create.call_args.kwargs["custom_system_prompt"]
         == expected_prompt
@@ -407,9 +427,9 @@ def test_missing_guideline_artifacts_prevent_remote_writes(
         with (tree / "settings.toml").open("a", encoding="utf-8") as settings:
             settings.write('guideline_index = "build/notes/index.json"\n')
         expected = "missing guideline export notes/guide/general.html"
-    source = Source(root=tree, config=load_config(tree / "settings.toml"))
+    source = Source(root=tree, config=load_config(path=tree / "settings.toml"))
     with HackerRank(api_key="synthetic") as sdk:
         client = MagicMock(spec=sdk)
     with pytest.raises((OSError, ValueError), match=expected):
-        source.publication().publish(client)
+        source.publication().publish(client=client)
     assert not client.mock_calls

@@ -65,9 +65,11 @@ def inspect_manifests(
     questions: dict[str, QuestionIdentity] = {}
     templates: dict[str, TemplateManifest] = {}
     guidelines: dict[str, ResolvedGuideline] = {}
-    for candidate in sorted(source.rglob("hackerrank-question.yml")):
+    for candidate in sorted(source.rglob(pattern="hackerrank-question.yml")):
         reference = candidate.relative_to(root).as_posix()
-        item = read_declaration(inside(root, reference), QuestionManifest)
+        item = read_declaration(
+            path=inside(root=root, reference=reference), model=QuestionManifest
+        )
         questions[reference] = QuestionIdentity(
             name=item.name,
             question_id=item.question_id,
@@ -75,17 +77,19 @@ def inspect_manifests(
             system_prompt_files=item.system_prompt_files or [],
         )
     for candidate in sorted(
-        source.rglob("hackerrank-interview-template*.yml")
+        source.rglob(pattern="hackerrank-interview-template*.yml")
     ):
         reference = candidate.relative_to(root).as_posix()
         templates[reference] = read_declaration(
-            inside(root, reference), TemplateManifest
+            path=inside(root=root, reference=reference), model=TemplateManifest
         )
     if guides is not None:
-        for candidate in sorted(guides.rglob("*-interviewer-guideline.yml")):
+        for candidate in sorted(
+            guides.rglob(pattern="*-interviewer-guideline.yml")
+        ):
             reference = candidate.relative_to(root).as_posix()
             guidelines[reference] = resolve_guideline(
-                root, inside(root, reference)
+                root=root, path=inside(root=root, reference=reference)
             )
     return ManifestIndex(
         questions=questions, templates=templates, guidelines=guidelines
@@ -113,17 +117,17 @@ def inspect_prompt(
     all configured guidance apart from one draft, pass that file's
     repository-relative path as ``exclude_from_baseline``.
     """
-    path = inside(root, manifest)
+    path = inside(root=root, reference=manifest)
     if path.name == "hackerrank-question.yml":
         if language is not None:
             raise ValueError(
                 "--language is only used with guideline manifests"
             )
-        question = read_declaration(path, QuestionManifest)
+        question = read_declaration(path=path, model=QuestionManifest)
         project = path.relative_to(root).as_posix()
         files = question.system_prompt_files or []
     elif path.name.endswith("-interviewer-guideline.yml"):
-        guide = resolve_guideline(root, path)
+        guide = resolve_guideline(root=root, path=path)
         views = {
             view.language: view for view in [*guide.questions, *guide.previews]
         }
@@ -151,7 +155,7 @@ def inspect_prompt(
             file for file in files if file != exclude_from_baseline
         ]
     return PromptSelection(
-        prompt=render_system_prompt(root, files),
-        baseline=render_system_prompt(root, baseline_files),
+        prompt=render_system_prompt(root=root, files=files),
+        baseline=render_system_prompt(root=root, files=baseline_files),
         project=project,
     )

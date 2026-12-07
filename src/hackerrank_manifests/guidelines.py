@@ -76,12 +76,12 @@ class ResolvedGuideline(BaseModel):
     previews: list[ResolvedView]
 
 
-def resolve_view(root: Path, view: View | ProjectView) -> ResolvedView:
+def resolve_view(*, root: Path, view: View | ProjectView) -> ResolvedView:
     """Use the declared view or inherit fields from its question manifest."""
     if isinstance(view, View):
-        return ResolvedView.model_validate(view.model_dump())
-    path = inside(root, view.project)
-    question = read_declaration(path, QuestionManifest)
+        return ResolvedView.model_validate(obj=view.model_dump())
+    path = inside(root=root, reference=view.project)
+    question = read_declaration(path=path, model=QuestionManifest)
     if question.problem_statement is None:
         raise ValueError(f"{path}: a linked project requires a statement")
     return ResolvedView(
@@ -90,35 +90,40 @@ def resolve_view(root: Path, view: View | ProjectView) -> ResolvedView:
         name=question.name,
         question_id=question.question_id,
         problem_statement=render_problem_statement(
-            question.problem_statement,
+            statement=question.problem_statement,
             format=question.problem_statement_format,
         ),
         system_prompt_files=question.system_prompt_files or [],
     )
 
 
-def resolve_guideline(root: Path, path: Path) -> ResolvedGuideline:
+def resolve_guideline(*, root: Path, path: Path) -> ResolvedGuideline:
     """Resolve the variants in one guideline mapping."""
-    declaration = read_declaration(path, Guideline)
+    declaration = read_declaration(path=path, model=Guideline)
     return ResolvedGuideline(
         question_type=declaration.question_type,
-        questions=[resolve_view(root, view) for view in declaration.questions],
-        previews=[resolve_view(root, view) for view in declaration.previews],
+        questions=[
+            resolve_view(root=root, view=view)
+            for view in declaration.questions
+        ],
+        previews=[
+            resolve_view(root=root, view=view) for view in declaration.previews
+        ],
     )
 
 
 def render_system_prompt(
-    root: Path, files: Sequence[str] | None
+    *, root: Path, files: Sequence[str] | None
 ) -> str | None:
     """Compose the declared Markdown fragments in order."""
     if not files:
         return None
-    paths = [inside(root, reference) for reference in files]
+    paths = [inside(root=root, reference=reference) for reference in files]
     if len(set(paths)) != len(paths):
         raise ValueError("Duplicate system prompt file")
     if any(path.suffix != ".md" for path in paths):
         raise ValueError("system_prompt_files must be Markdown files")
-    contents = [path.read_bytes().decode("utf-8") for path in paths]
+    contents = [path.read_bytes().decode(encoding="utf-8") for path in paths]
     if any(not fragment.strip() for fragment in contents):
         raise ValueError("System prompt files must contain text")
     prompt, *following = contents
@@ -133,7 +138,7 @@ def render_system_prompt(
 
 
 def guideline_changes(
-    question: Question, *, view: View, notes: str, prompt: str | None
+    *, question: Question, view: View, notes: str, prompt: str | None
 ) -> QuestionChanges:
     """Prepare metadata shared by guideline and repository publication."""
     if question.recommended_duration is None or (
@@ -160,8 +165,8 @@ class _PreparedGuideline:
 
 
 def publish_guidelines(
-    client: HackerRank,
     *,
+    client: HackerRank,
     root: Path,
     mappings: Path,
     output: Path,
@@ -173,9 +178,13 @@ def publish_guidelines(
         output=output, mappings=mappings, index=index
     )
     paths: set[Path] = set()
-    for candidate in sorted(mappings.rglob("*-interviewer-guideline.yml")):
-        path = inside(root, candidate.relative_to(root).as_posix())
-        guide = resolve_guideline(root, path)
+    for candidate in sorted(
+        mappings.rglob(pattern="*-interviewer-guideline.yml")
+    ):
+        path = inside(
+            root=root, reference=candidate.relative_to(root).as_posix()
+        )
+        guide = resolve_guideline(root=root, path=path)
         for view in guide.questions:
             if view.question_id is None:
                 raise ValueError(f"{path}: {view.name} requires a question_id")
@@ -183,21 +192,25 @@ def publish_guidelines(
                 raise ValueError(
                     f"{path}: duplicate question {view.question_id}"
                 )
-            fragment = artifacts.path(path, language=view.language)
+            fragment = artifacts.path(mapping=path, language=view.language)
             paths.add(fragment)
             notes = fragment.read_text(encoding="utf-8")
             targets[view.question_id] = _PreparedGuideline(
                 view=view,
                 notes=notes,
-                prompt=render_system_prompt(root, view.system_prompt_files),
+                prompt=render_system_prompt(
+                    root=root, files=view.system_prompt_files
+                ),
             )
-    artifacts.check(paths)
+    artifacts.check(paths=paths)
     for question_id, target in targets.items():
-        question = require_active_question(client, question_id=question_id)
+        question = require_active_question(
+            client=client, question_id=question_id
+        )
         client.questions.update_metadata(
             question_id=question_id,
             changes=guideline_changes(
-                question,
+                question=question,
                 view=target.view,
                 notes=target.notes,
                 prompt=target.prompt,
