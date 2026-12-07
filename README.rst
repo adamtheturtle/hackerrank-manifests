@@ -101,6 +101,11 @@ List ``system_prompt_files`` on each question or variant that needs a system
 prompt. Paths are relative to the repository and fragments are read in the
 order declared.
 
+Run ``sync --config publishing.toml --plan`` for a JSON report of missing
+question and template IDs, unresolved template references, and projects
+outside the question phase. Planning only reads declarations and works before
+building HTML or setting a token.
+
 Set ``guideline_source_directory`` to preserve source subdirectories in the
 expected HTML paths. Set ``guideline_index`` to the Sphinx
 ``interviewer-guidelines/index.json`` to require those paths in the export
