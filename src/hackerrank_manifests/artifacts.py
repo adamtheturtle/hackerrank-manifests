@@ -21,21 +21,24 @@ class GuidelineArtifacts:
     mappings: Path | None = None
     index: Path | None = None
 
-    def path(self, mapping: Path, *, language: str) -> Path:
+    def path(self, *, mapping: Path, language: str) -> Path:
         """Resolve the fragment for one language, preserving mapping subfolders."""
         document = (
             mapping.name
             if self.mappings is None
             else mapping.relative_to(self.mappings).as_posix()
         ).removesuffix("-interviewer-guideline.yml")
-        return inside(inside(self.output, document), f"{language}.html")
+        return inside(
+            root=inside(root=self.output, reference=document),
+            reference=f"{language}.html",
+        )
 
-    def check(self, paths: set[Path]) -> None:
+    def check(self, *, paths: set[Path]) -> None:
         """Require every fragment and, when supplied, its inventory entry."""
         if not paths:
             return
         if self.index is not None:
-            exports = TypeAdapter(list[_Export]).validate_json(
+            exports = TypeAdapter(type=list[_Export]).validate_json(
                 self.index.read_bytes()
             )
             declared = {entry["output_path"] for entry in exports}

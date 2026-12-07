@@ -40,7 +40,7 @@ class Shard:
         if not 0 <= self.index < self.count:
             raise ValueError("A shard requires 0 <= INDEX < COUNT")
 
-    def contains(self, question_id: str) -> bool:
+    def contains(self, *, question_id: str) -> bool:
         """Assign each numeric ID to exactly one shard."""
         return int(question_id) % self.count == self.index
 
@@ -64,12 +64,12 @@ def sync_question(
             return None
         if adopt_by_name:
             question_id = unique_id(
-                client.questions.iter_all(status="active"),
+                records=client.questions.iter_all(status="active"),
                 name=declaration.name,
             )
         if question_id is None:
             question_id = create_question(
-                client,
+                client=client,
                 changes=question.changes,
                 question_type=declaration.question_type,
                 environment_name=declaration.environment_name,
@@ -77,11 +77,13 @@ def sync_question(
             created = True
         else:
             require_active_question(
-                client,
+                client=client,
                 question_id=question_id,
                 expected_type=declaration.question_type,
             )
-        record_remote_id(question.path, field="question_id", value=question_id)
+        record_remote_id(
+            path=question.path, field="question_id", value=question_id
+        )
     if (
         declaration.question_type is QuestionType.DESIGN
         and question.archive is None
@@ -96,7 +98,7 @@ def sync_question(
             )
     else:
         publish_question(
-            client,
+            client=client,
             question_id=question_id,
             changes=question.changes,
             archive=question.archive,
@@ -118,7 +120,9 @@ def stage_replacement_starter(
     """Upload a starter and return its settings while retaining question content."""
     if starter.archive is None:
         raise ValueError("A replacement starter requires an archive")
-    upload_archive(client, starter.archive, question_id=question_id)
+    upload_archive(
+        client=client, archive=starter.archive, question_id=question_id
+    )
     return replace(
         starter.changes,
         problem_statement="" if current.problem_statement is None else None,
@@ -160,13 +164,14 @@ class RecordVariantID(Protocol):
 def sync_variant(
     client: HackerRank,
     question_id: str | None,
+    /,
     *,
     prepare: Callable[[Question | None], VariantContent],
     record_id: RecordVariantID | None = None,
 ) -> str:
     """Provision or update a generated variant against an active question."""
     current = (
-        require_active_question(client, question_id=question_id)
+        require_active_question(client=client, question_id=question_id)
         if question_id is not None
         else None
     )
@@ -174,7 +179,7 @@ def sync_variant(
     if question_id is None:
         seed = content.seed()
         question_id = create_question(
-            client,
+            client=client,
             question_type=content.question_type,
             changes=seed.changes,
             environment_name=seed.environment_name,
@@ -182,9 +187,11 @@ def sync_variant(
         if record_id is not None:
             record_id(value=question_id)
         if seed.archive is not None:
-            upload_archive(client, seed.archive, question_id=question_id)
+            upload_archive(
+                client=client, archive=seed.archive, question_id=question_id
+            )
         current = require_active_question(
-            client, question_id=question_id, newly_created=True
+            client=client, question_id=question_id, newly_created=True
         )
     assert current is not None
     if current.type != content.question_type.value:
@@ -292,7 +299,7 @@ class TemplateQuestions:
         )
 
     def publish(
-        self, client: HackerRank, *, create_missing: bool, shard: Shard | None
+        self, *, client: HackerRank, create_missing: bool, shard: Shard | None
     ) -> Sequence[int]:
         """Apply any custom question updates and return the ordered IDs."""
         if self.update is not None:
@@ -317,8 +324,8 @@ class TemplatePublication:
 
     def publish(
         self,
-        client: HackerRank,
         *,
+        client: HackerRank,
         create_missing: bool,
         templates_only: bool = False,
         log: Callable[[str], None] = print,
@@ -331,11 +338,12 @@ class TemplatePublication:
                 return
             if self.adopt_by_name:
                 template_id = unique_id(
-                    client.interview_templates.iter_all(), name=self.name
+                    records=client.interview_templates.iter_all(),
+                    name=self.name,
                 )
                 if template_id is not None:
                     record_remote_id(
-                        self.path, field="template_id", value=template_id
+                        path=self.path, field="template_id", value=template_id
                     )
         questions = self.questions()
         if questions.missing_projects:
@@ -346,12 +354,14 @@ class TemplatePublication:
             ordered_ids = questions.known_ids
         else:
             for question_id in questions.known_ids:
-                require_active_question(client, question_id=str(question_id))
+                require_active_question(
+                    client=client, question_id=str(question_id)
+                )
             ordered_ids = questions.publish(
-                client, create_missing=create_missing, shard=None
+                client=client, create_missing=create_missing, shard=None
             )
         template_id = publish_template(
-            client,
+            client=client,
             template_id=template_id,
             template=Template(
                 name=self.name,
@@ -359,12 +369,14 @@ class TemplatePublication:
                 role_id=self.role_id,
                 scorecard_id=self.scorecard_id,
             ),
-            record_id=lambda value: record_remote_id(
-                self.path, field="template_id", value=value
+            record_id=lambda value, /: record_remote_id(
+                path=self.path, field="template_id", value=value
             ),
         )
         log(f"Published template {template_id}: {self.name}")
-        share_template(client, template_id=template_id, teams=self.teams)
+        share_template(
+            client=client, template_id=template_id, teams=self.teams
+        )
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -428,7 +440,7 @@ class Publication:
 
         question_ids = {
             path.resolve(): read_question_id(path)
-            for path in sorted(root.rglob("hackerrank-question.yml"))
+            for path in sorted(root.rglob(pattern="hackerrank-question.yml"))
         }
         return cls(
             question_ids=question_ids,
@@ -437,7 +449,7 @@ class Publication:
             templates=[
                 load_template(path)
                 for path in sorted(
-                    root.rglob("hackerrank-interview-template*.yml")
+                    root.rglob(pattern="hackerrank-interview-template*.yml")
                 )
             ],
         )
@@ -486,8 +498,8 @@ class Publication:
 
     def publish(
         self,
-        client: HackerRank,
         *,
+        client: HackerRank,
         create_missing: bool = False,
         shard: Shard | None = None,
         templates_only: bool = False,
@@ -502,7 +514,8 @@ class Publication:
                 self.preflight()
             for path, question_id in self.question_ids.items():
                 if shard is None or (
-                    question_id is not None and shard.contains(question_id)
+                    question_id is not None
+                    and shard.contains(question_id=question_id)
                 ):
                     self.upload_question(
                         client=client, path=path, create_missing=create_missing
@@ -510,13 +523,13 @@ class Publication:
         for template in self.templates:
             if shard is None:
                 template.publish(
-                    client,
+                    client=client,
                     create_missing=create_missing,
                     templates_only=templates_only,
                 )
             else:
                 template.questions().publish(
-                    client, create_missing=False, shard=shard
+                    client=client, create_missing=False, shard=shard
                 )
 
 
@@ -541,7 +554,7 @@ def run_publication_cli(
         try:
             shard = Shard(index=index, count=count)
         except ValueError as error:
-            parser.error(str(error))
+            parser.error(message=str(error))
     publication = load()
     if args.check_sharding:
         print(str(publication.can_shard).lower())
@@ -550,11 +563,11 @@ def run_publication_cli(
         shard is not None or args.templates_only
     ) and not publication.can_shard:
         parser.error(
-            "Sharded publishing requires recorded IDs and resolved references"
+            message="Sharded publishing requires recorded IDs and resolved references"
         )
     with client_factory() as client:
         publication.publish(
-            client,
+            client=client,
             create_missing=args.create_missing,
             shard=shard,
             templates_only=args.templates_only,
@@ -619,7 +632,8 @@ class VariantPublisher:
                     )
                 question_id = next(iter(matches), None)
             if shard is not None and (
-                question_id is None or not shard.contains(question_id)
+                question_id is None
+                or not shard.contains(question_id=question_id)
             ):
                 continue
             origin = (entry.source, entry.variant)

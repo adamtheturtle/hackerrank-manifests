@@ -98,7 +98,7 @@ hooks = [
     name = "strict-kwargs",
     entry = "strict-kwargs check",
     language = "python",
-    additional_dependencies = ["strict-kwargs==2026.12.7.post3"],
+    additional_dependencies = ["strict-kwargs==2026.12.7.post4"],
     files = { glob = "src/**" },
     types = ["python"],
     stages = ["pre-commit"],

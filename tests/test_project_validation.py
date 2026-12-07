@@ -41,7 +41,7 @@ def test_validate_project_runs_in_uploaded_archive(
     manifest: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     main(
-        [
+        argv=[
             "validate-project",
             str(manifest),
             "--ready-command",
@@ -61,6 +61,6 @@ def test_validate_project_reports_menu_failure(
     )
     manifest.write_text(text, encoding="utf-8")
     with pytest.raises(SystemExit) as error:
-        main(["validate-project", str(manifest)])
+        main(argv=["validate-project", str(manifest)])
     assert error.value.code == 1
     assert "menu command failed with status 23" in capsys.readouterr().err

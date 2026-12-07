@@ -20,13 +20,13 @@ _READY_TIMEOUT_SECONDS = 60
 _PROBE_TIMEOUT_SECONDS = 3
 
 
-def _shell(command: str) -> list[str]:
+def _shell(*, command: str) -> list[str]:
     return ["bash", "-o", "pipefail", "-c", command]
 
 
-def _ready(command: str, *, directory: Path, timeout_seconds: float) -> bool:
+def _ready(*, command: str, directory: Path, timeout_seconds: float) -> bool:
     process = subprocess.Popen(
-        _shell(command),
+        args=_shell(command=command),
         cwd=directory,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
@@ -35,11 +35,11 @@ def _ready(command: str, *, directory: Path, timeout_seconds: float) -> bool:
     try:
         return process.wait(timeout=timeout_seconds) == 0
     except subprocess.TimeoutExpired:
-        _stop(process)
+        _stop(process=process)
         return False
 
 
-def _stop(process: subprocess.Popen[bytes]) -> None:
+def _stop(*, process: subprocess.Popen[bytes]) -> None:
     with suppress(ProcessLookupError):
         os.killpg(process.pid, signal.SIGTERM)
     try:
@@ -52,14 +52,14 @@ def _stop(process: subprocess.Popen[bytes]) -> None:
 
 def _check_run(*, command: str, ready_command: str, directory: Path) -> None:
     if _ready(
-        ready_command,
+        command=ready_command,
         directory=directory,
         timeout_seconds=_PROBE_TIMEOUT_SECONDS,
     ):
         raise ValueError("The readiness command succeeded before Run started")
     print(f"Running HackerRank Run command: {command}", flush=True)
     process = subprocess.Popen(
-        _shell(command), cwd=directory, start_new_session=True
+        args=_shell(command=command), cwd=directory, start_new_session=True
     )
     try:
         deadline = time.monotonic() + _READY_TIMEOUT_SECONDS
@@ -69,7 +69,7 @@ def _check_run(*, command: str, ready_command: str, directory: Path) -> None:
                     f"HackerRank Run exited with status {process.returncode} before readiness"
                 )
             if _ready(
-                ready_command,
+                command=ready_command,
                 directory=directory,
                 timeout_seconds=min(_PROBE_TIMEOUT_SECONDS, remaining_seconds),
             ):
@@ -80,15 +80,15 @@ def _check_run(*, command: str, ready_command: str, directory: Path) -> None:
             f"HackerRank Run did not become ready within {_READY_TIMEOUT_SECONDS} seconds"
         )
     finally:
-        _stop(process)
+        _stop(process=process)
 
 
-def validate_project(path: Path, *, ready_command: str | None) -> None:
+def validate_project(*, path: Path, ready_command: str | None) -> None:
     """Run Install and Test, then probe Run when a command was provided."""
     if ready_command is not None and os.name != "posix":
         raise ValueError("Checking Run requires POSIX process groups")
     path = path.resolve()
-    declaration = read_declaration(path, QuestionManifest)
+    declaration = read_declaration(path=path, model=QuestionManifest)
     menu = declaration.configuration.menu if declaration.configuration else {}
     steps = (
         ("install", "test")
@@ -98,7 +98,7 @@ def validate_project(path: Path, *, ready_command: str | None) -> None:
     for step in steps:
         if step not in menu:
             raise ValueError(f"{path}: configuration.menu must define {step}")
-    starter = prepare_starter(path.parent, declaration=declaration)
+    starter = prepare_starter(directory=path.parent, declaration=declaration)
     if starter.archive is None:
         raise ValueError(f"{path}: no starter archive is declared")
 
@@ -107,15 +107,19 @@ def validate_project(path: Path, *, ready_command: str | None) -> None:
     ) as temporary_directory:
         directory = Path(temporary_directory) / "challenge"
         directory.mkdir()
-        with ZipFile(BytesIO(starter.archive.content)) as archive:
-            archive.extractall(directory)
+        with ZipFile(
+            file=BytesIO(initial_bytes=starter.archive.content)
+        ) as archive:
+            archive.extractall(path=directory)
         for step in ("install", "test"):
             command = menu[step]
             print(
                 f"Running HackerRank {step.title()} command: {command}",
                 flush=True,
             )
-            subprocess.run(_shell(command), cwd=directory, check=True)
+            subprocess.run(
+                args=_shell(command=command), cwd=directory, check=True
+            )
         if ready_command is not None:
             _check_run(
                 command=menu["run"],

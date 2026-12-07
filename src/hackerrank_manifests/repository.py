@@ -42,27 +42,31 @@ class Repository:
     templates: tuple[PreparedTemplate, ...]
 
     @classmethod
-    def load(cls, root: Path) -> Repository:
+    def load(cls, *, root: Path) -> Repository:
         """Discover manifests and validate referenced questions and assets."""
         root = root.resolve(strict=True)
         if not root.is_dir():
             raise ValueError(f"Expected a repository directory: {root}")
         questions: dict[Path, PreparedQuestion] = {}
-        for path in sorted(root.rglob("hackerrank-question.yml")):
-            resolved = inside(root, path.relative_to(root).as_posix())
-            questions[resolved] = prepare_question(resolved, root=root)
+        for path in sorted(root.rglob(pattern="hackerrank-question.yml")):
+            resolved = inside(
+                root=root, reference=path.relative_to(root).as_posix()
+            )
+            questions[resolved] = prepare_question(path=resolved, root=root)
         templates: list[PreparedTemplate] = []
         for candidate in sorted(
-            root.rglob("hackerrank-interview-template*.yml")
+            root.rglob(pattern="hackerrank-interview-template*.yml")
         ):
-            path = inside(root, candidate.relative_to(root).as_posix())
-            item = read_declaration(path, TemplateManifest)
+            path = inside(
+                root=root, reference=candidate.relative_to(root).as_posix()
+            )
+            item = read_declaration(path=path, model=TemplateManifest)
             references: list[Path | ExistingQuestion] = []
             for entry in item.questions:
                 if isinstance(entry, ExistingQuestion):
                     references.append(entry)
                     continue
-                target = inside(root, entry)
+                target = inside(root=root, reference=entry)
                 if target not in questions:
                     raise ValueError(
                         f"{path}: no question manifest at {entry!r}"
@@ -81,8 +85,8 @@ class Repository:
 
     def publish(
         self,
-        client: HackerRank,
         *,
+        client: HackerRank,
         create_missing: bool = False,
         adopt_by_name: bool = True,
         log: Callable[[str], None] = print,
@@ -97,7 +101,7 @@ class Repository:
             for reference in template.references:
                 if isinstance(reference, ExistingQuestion):
                     require_active_question(
-                        client, question_id=reference.question_id
+                        client=client, question_id=reference.question_id
                     )
                 elif ids[reference] is None and not create_missing:
                     raise ValueError(
@@ -137,11 +141,11 @@ class Repository:
                 scorecard_id=declaration.scorecard_id,
                 teams=declaration.shared_teams,
                 adopt_by_name=adopt_by_name,
-                questions=lambda ids=ordered_ids: TemplateQuestions(
+                questions=lambda ids=ordered_ids, /: TemplateQuestions(
                     known_ids=ids
                 ),
             ).publish(
-                client,
+                client=client,
                 create_missing=create_missing,
                 templates_only=True,
                 log=log,
