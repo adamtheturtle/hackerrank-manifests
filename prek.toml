@@ -25,6 +25,17 @@ groups = ["lint-pre-commit"]
 repo = "local"
 
 [[repos.hooks]]
+id = "patch-linter"
+name = "Check tests for patching"
+entry = "patch-linter"
+language = "python"
+language_version = "python3.14"
+additional_dependencies = ["patch-linter==1.0.0"]
+types = ["python"]
+files = { glob = ["tests/**/*.py", "conftest.py"] }
+stages = ["pre-commit"]
+
+[[repos.hooks]]
 id = "ruff-check"
 groups = ["lint-pre-commit"]
 name = "Ruff lint"
