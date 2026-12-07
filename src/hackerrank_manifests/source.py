@@ -82,13 +82,25 @@ def load_config(path: Path) -> SourceConfig:
 class Source:
     """Prepare a source tree for the shared publishing phases."""
 
-    def __init__(self, *, root: Path, config: SourceConfig) -> None:
+    def __init__(
+        self,
+        *,
+        root: Path,
+        config: SourceConfig,
+        adopt_by_name: bool | None = None,
+    ) -> None:
         self.root = root.resolve(strict=True)
         self.config = config
         self.source = inside(self.root, config.source_directory)
         self.guidelines = inside(self.root, config.guideline_directory)
         self.workspace_path = inside(self.root, config.language_workspaces)
-        self.variants = VariantPublisher()
+        self.adopt_questions_by_name = (
+            config.adopt_questions_by_name
+            if adopt_by_name is None
+            else adopt_by_name
+        )
+        self.adopt_by_name = adopt_by_name is not False
+        self.variants = VariantPublisher(adopt_by_name=self.adopt_by_name)
 
     def validate(self) -> None:
         """Check source assets and references without a build or account."""
@@ -146,7 +158,7 @@ class Source:
             ),
             prepare_question=self._question,
             load_template=self._template,
-            adopt_by_name=self.config.adopt_questions_by_name,
+            adopt_by_name=self.adopt_questions_by_name,
             verify_type=self.config.verify_project_type,
         )
 
@@ -160,6 +172,7 @@ class Source:
             scorecard_id=manifest.scorecard_id,
             teams=[(team.name, team.role) for team in manifest.shared_teams],
             questions=partial(self._references, manifest),
+            adopt_by_name=self.adopt_by_name,
         )
 
     def _references(
