@@ -261,7 +261,7 @@ def main(*, argv: Sequence[str] | None = None) -> None:
             )
             if publication is None:
                 Repository.load(root=arguments.root).publish(
-                    client,
+                    client=client,
                     create_missing=arguments.create_missing,
                     adopt_by_name=arguments.adopt_by_name is not False,
                 )
