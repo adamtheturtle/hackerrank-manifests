@@ -11,7 +11,7 @@ from hackerrank.types import InterviewTemplate, Question, QuestionChanges
 
 from hackerrank_manifests.cli import main
 from hackerrank_manifests.guidelines import publish_guidelines
-from hackerrank_manifests.inspection import inspect_manifests
+from hackerrank_manifests.inspection import inspect_manifests, inspect_prompt
 from hackerrank_manifests.orphans import report_orphans
 
 
@@ -113,6 +113,53 @@ def test_prompt_uses_selected_variant_and_preserves_fragment_bytes(
         "prompt": "Base.\n\nUse examples.\r\n",
         "project": "projects/hackerrank-question.yml",
     }
+
+
+@pytest.mark.parametrize(
+    ("manifest", "language"),
+    [
+        ("projects/hackerrank-question.yml", None),
+        ("guides/guide-interviewer-guideline.yml", "python"),
+    ],
+)
+def test_prompt_baseline_excludes_only_the_named_draft(
+    tree: Path, manifest: str, language: str | None
+) -> None:
+    question = tree / "projects/hackerrank-question.yml"
+    question.write_text(
+        question.read_text(encoding="utf-8").replace(
+            "prompts/base.md, prompts/hints.md",
+            "prompts/base.md, prompts/draft.md, prompts/hints.md",
+        ),
+        encoding="utf-8",
+    )
+    (tree / "prompts/draft.md").write_text("Draft.", encoding="utf-8")
+
+    selection = inspect_prompt(
+        root=tree,
+        manifest=manifest,
+        language=language,
+        exclude_from_baseline="prompts/draft.md",
+    )
+    assert selection.prompt == "Base.\n\nDraft.\n\nUse examples.\r\n"
+    assert selection.baseline == "Base.\n\nUse examples.\r\n"
+
+
+@pytest.mark.parametrize(
+    "exclusion", ["prompts/base.md", "prompts/missing.md"]
+)
+def test_prompt_baseline_rejects_invalid_exclusions(
+    tree: Path, exclusion: str
+) -> None:
+    with pytest.raises(
+        ValueError, match="configured prompt file after the first"
+    ):
+        inspect_prompt(
+            root=tree,
+            manifest="projects/hackerrank-question.yml",
+            language=None,
+            exclude_from_baseline=exclusion,
+        )
 
 
 @pytest.mark.parametrize("question_type", ["code", "fullstack"])
