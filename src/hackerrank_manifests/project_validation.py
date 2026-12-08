@@ -83,7 +83,9 @@ def _check_run(*, command: str, ready_command: str, directory: Path) -> None:
         _stop(process=process)
 
 
-def validate_project(*, path: Path, ready_command: str | None) -> None:
+def validate_project(
+    *, path: Path, ready_command: str | None, root: Path | None = None
+) -> None:
     """Run Install and Test, then probe Run when a command was provided."""
     if ready_command is not None and os.name != "posix":
         raise ValueError("Checking Run requires POSIX process groups")
@@ -98,7 +100,9 @@ def validate_project(*, path: Path, ready_command: str | None) -> None:
     for step in steps:
         if step not in menu:
             raise ValueError(f"{path}: configuration.menu must define {step}")
-    starter = prepare_starter(directory=path.parent, declaration=declaration)
+    starter = prepare_starter(
+        directory=path.parent, declaration=declaration, root=root
+    )
     if starter.archive is None:
         raise ValueError(f"{path}: no starter archive is declared")
 

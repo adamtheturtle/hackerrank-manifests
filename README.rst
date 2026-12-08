@@ -48,7 +48,15 @@ prompts are relative to the repository. Alternatively, use ``problem_statement_f
 read the statement from a file in the question directory. Design questions
 with a statement file also read their optional notes from the question
 directory. Archive paths are relative to the
-question manifest and list the exact files candidates receive. Use an
+question manifest and list the exact files candidates receive. To reuse a
+starter, set ``archive_files_from`` to the repository-relative path of a
+question manifest that declares ``archive_files`` directly. This reuses its
+file list and the directory those files come from. The consuming manifest
+supplies the question settings and any generated native configuration.
+For ``archive`` and ``validate-project``, pass ``--root`` if running from
+outside the repository root.
+
+Use an
 existing native ``hackerrank.yml`` in the archive or set ``has_webserver``
 to generate one from the declared menu, scoring, and default files.
 

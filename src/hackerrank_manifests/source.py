@@ -434,6 +434,7 @@ class Source:
                 prepare_starter,
                 directory=starter_path.parent,
                 declaration=starter,
+                root=self.root,
             )
             if starter_path is not None and starter is not None
             else None,

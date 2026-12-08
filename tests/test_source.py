@@ -1,15 +1,18 @@
 """Exercise the CLI source configuration with generated content."""
 
 import json
+from io import BytesIO
 from pathlib import Path
 from textwrap import dedent
 from unittest.mock import MagicMock
+from zipfile import ZipFile
 
 import pytest
 from hackerrank.client import HackerRank
 from hackerrank.types import Question, QuestionChanges
 
 from hackerrank_manifests.cli import main
+from hackerrank_manifests.manifests import load_starter
 from hackerrank_manifests.source import Source, load_config
 from hackerrank_manifests.sync import Shard
 
@@ -445,3 +448,100 @@ def test_missing_guideline_artifacts_prevent_remote_writes(
     with pytest.raises((OSError, ValueError), match=expected):
         source.publication().publish(client=client)
     assert not client.mock_calls
+
+
+def test_reuse_starter_files_with_independent_configuration(
+    *, tree: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    shared = tree / "questions/shared"
+    shared.mkdir()
+    (shared / "solution.py").write_bytes(data=b"pass\n")
+    (shared / "hackerrank-question.yml").write_text(
+        data=dedent(
+            text="""\
+            version: 1
+            name: Shared
+            question_type: fullstack
+            problem_statement: Shared question.
+            recommended_duration: 30
+            archive_files: [solution.py]
+            configuration:
+              has_webserver: false
+              menu: {run: shared_command}
+            """
+        ),
+        encoding="utf-8",
+    )
+    pilot = tree / "questions/pilot"
+    pilot.mkdir()
+    manifest = pilot / "hackerrank-question.yml"
+    manifest.write_text(
+        data=dedent(
+            text="""\
+            version: 1
+            name: Pilot
+            question_type: fullstack
+            problem_statement: Pilot question.
+            recommended_duration: 30
+            archive_files_from: questions/shared/hackerrank-question.yml
+            configuration:
+              has_webserver: false
+              menu: {run: pilot_command}
+            """
+        ),
+        encoding="utf-8",
+    )
+    main(
+        argv=[
+            "validate",
+            str(tree),
+            "--config",
+            str(tree / "settings.toml"),
+        ]
+    )
+    assert not capsys.readouterr().err
+    starter = load_starter(manifest=manifest, root=tree)
+    assert starter.archive is not None
+    assert starter.archive.filename == "pilot.zip"
+    with ZipFile(
+        file=BytesIO(initial_bytes=starter.archive.content)
+    ) as archive:
+        assert set(archive.namelist()) == {"solution.py", "hackerrank.yml"}
+        assert archive.read(name="solution.py") == b"pass\n"
+        native = archive.read(name="hackerrank.yml")
+        assert b"pilot_command" in native
+        assert b"shared_command" not in native
+
+
+@pytest.mark.parametrize(
+    argnames=("fields", "expected"),
+    argvalues=[
+        ("archive_files_from: ../external.yml\n", "repository-relative"),
+        (
+            "archive_files: [solution.py]\narchive_files_from: source.yml\n",
+            "Choose archive_files or archive_files_from",
+        ),
+        (
+            "archive_files_from: hackerrank-question.yml\n",
+            "declare archive_files directly",
+        ),
+    ],
+)
+def test_reject_invalid_starter_file_references(
+    *, tmp_path: Path, fields: str, expected: str
+) -> None:
+    manifest = tmp_path / "hackerrank-question.yml"
+    manifest.write_text(
+        data=dedent(
+            text="""\
+            version: 1
+            name: Pilot
+            question_type: fullstack
+            recommended_duration: 30
+            """
+        )
+        + fields,
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match=expected):
+        load_starter(manifest=manifest, root=tmp_path)
