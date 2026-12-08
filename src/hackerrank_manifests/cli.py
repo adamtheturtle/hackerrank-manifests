@@ -83,6 +83,8 @@ def main(*, argv: Sequence[str] | None = None) -> None:
         help="Run the menu commands from a starter archive",
     )
     project.add_argument("manifest", type=Path)
+    for command in (archive, project):
+        command.add_argument("--root", type=Path, default=Path.cwd())
     project.add_argument(
         "--ready-command",
         help="Shell command whose success confirms the Run command is ready",
@@ -170,14 +172,16 @@ def main(*, argv: Sequence[str] | None = None) -> None:
             return
         if arguments.command == "archive":
             path = arguments.manifest
-            project = load_starter(manifest=path)
+            project = load_starter(manifest=path, root=arguments.root)
             if project.archive is None:
                 raise ValueError(f"{path}: no starter archive is declared")
             sys.stdout.buffer.write(project.archive.content)
             return
         if arguments.command == "validate-project":
             validate_project(
-                path=arguments.manifest, ready_command=arguments.ready_command
+                path=arguments.manifest,
+                ready_command=arguments.ready_command,
+                root=arguments.root,
             )
             return
 

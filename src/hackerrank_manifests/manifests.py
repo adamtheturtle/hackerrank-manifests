@@ -65,6 +65,7 @@ class QuestionManifest(Declaration):
     scoring: Scoring | None = None
     configuration: Configuration | None = None
     archive_files: list[Nonempty] | None = None
+    archive_files_from: Nonempty | None = None
     system_prompt_files: list[Nonempty] | None = None
 
 
@@ -185,7 +186,7 @@ class PreparedStarter:
 
 
 def prepare_starter(
-    *, directory: Path, declaration: QuestionManifest
+    *, directory: Path, declaration: QuestionManifest, root: Path | None = None
 ) -> PreparedStarter:
     """Prepare archive bytes and project settings from one declaration."""
     item = declaration
@@ -202,17 +203,32 @@ def prepare_starter(
     configuration: dict[str, JSONValue] | None = (
         None if menu is None else {"menu": menu}
     )
+    files = item.archive_files
+    archive_directory = directory
+    if item.archive_files_from is not None:
+        if files is not None:
+            raise ValueError("Choose archive_files or archive_files_from")
+        if root is None:
+            raise ValueError("archive_files_from requires a repository root")
+        source = inside(root=root, reference=item.archive_files_from)
+        source_question = read_declaration(path=source, model=QuestionManifest)
+        files = source_question.archive_files
+        if files is None or source_question.archive_files_from is not None:
+            raise ValueError(f"{source}: declare archive_files directly")
+        archive_directory = source.parent
     archive = None
-    if item.archive_files is not None:
+    if files is not None:
         archive = project_archive(
-            directory=directory,
-            files=item.archive_files,
+            directory=archive_directory,
+            files=files,
             menu=menu,
             has_webserver=has_webserver,
             scoring_command=scoring_command,
             scoring_files=scoring_files,
             default_files=item.default_files,
         )
+        if item.archive_files_from is not None:
+            archive = replace(archive, filename=directory.name + ".zip")
     return PreparedStarter(
         archive=archive,
         changes=QuestionChanges(
@@ -224,10 +240,14 @@ def prepare_starter(
     )
 
 
-def load_starter(*, manifest: Path) -> PreparedStarter:
+def load_starter(
+    *, manifest: Path, root: Path | None = None
+) -> PreparedStarter:
     """Load a question manifest and prepare its archive and project settings."""
     declaration = read_declaration(path=manifest, model=QuestionManifest)
-    return prepare_starter(directory=manifest.parent, declaration=declaration)
+    return prepare_starter(
+        directory=manifest.parent, declaration=declaration, root=root
+    )
 
 
 def render_problem_statement(
@@ -327,7 +347,9 @@ def prepare_question(
             question_type=item.question_type, custom_system_prompt=prompt
         )
 
-    starter = prepare_starter(directory=path.parent, declaration=item)
+    starter = prepare_starter(
+        directory=path.parent, declaration=item, root=root
+    )
     return PreparedQuestion(
         path=path,
         declaration=item,
