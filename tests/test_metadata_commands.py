@@ -16,7 +16,7 @@ from hackerrank_manifests.orphans import report_orphans
 
 
 @pytest.fixture
-def tree(tmp_path: Path) -> Path:
+def tree(*, tmp_path: Path) -> Path:
     files = {
         "projects/hackerrank-question.yml": dedent(
             text="""\
@@ -56,7 +56,7 @@ def tree(tmp_path: Path) -> Path:
     for name, content in files.items():
         path = tmp_path / name
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(content.encode())
+        path.write_bytes(data=content.encode())
     return tmp_path
 
 
@@ -67,7 +67,7 @@ def client() -> MagicMock:
 
 
 def test_inspect_includes_linked_identity_and_previews(
-    tree: Path, capsys: pytest.CaptureFixture[str]
+    *, tree: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     main(
         argv=[
@@ -80,7 +80,7 @@ def test_inspect_includes_linked_identity_and_previews(
             "guides",
         ]
     )
-    result = json.loads(capsys.readouterr().out)
+    result = json.loads(s=capsys.readouterr().out)
     assert (
         result["templates"]["projects/hackerrank-interview-template.yml"][
             "name"
@@ -96,7 +96,7 @@ def test_inspect_includes_linked_identity_and_previews(
 
 
 def test_prompt_uses_selected_variant_and_preserves_fragment_bytes(
-    tree: Path, capsys: pytest.CaptureFixture[str]
+    *, tree: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     main(
         argv=[
@@ -108,7 +108,7 @@ def test_prompt_uses_selected_variant_and_preserves_fragment_bytes(
             "python",
         ]
     )
-    assert json.loads(capsys.readouterr().out) == {
+    assert json.loads(s=capsys.readouterr().out) == {
         "baseline": "Base.\n",
         "prompt": "Base.\n\nUse examples.\r\n",
         "project": "projects/hackerrank-question.yml",
@@ -116,24 +116,24 @@ def test_prompt_uses_selected_variant_and_preserves_fragment_bytes(
 
 
 @pytest.mark.parametrize(
-    ("manifest", "language"),
-    [
+    argnames=("manifest", "language"),
+    argvalues=[
         ("projects/hackerrank-question.yml", None),
         ("guides/guide-interviewer-guideline.yml", "python"),
     ],
 )
 def test_prompt_baseline_excludes_only_the_named_draft(
-    tree: Path, manifest: str, language: str | None
+    *, tree: Path, manifest: str, language: str | None
 ) -> None:
     question = tree / "projects/hackerrank-question.yml"
     question.write_text(
-        question.read_text(encoding="utf-8").replace(
+        data=question.read_text(encoding="utf-8").replace(
             "prompts/base.md, prompts/hints.md",
             "prompts/base.md, prompts/draft.md, prompts/hints.md",
         ),
         encoding="utf-8",
     )
-    (tree / "prompts/draft.md").write_text("Draft.", encoding="utf-8")
+    (tree / "prompts/draft.md").write_text(data="Draft.", encoding="utf-8")
 
     selection = inspect_prompt(
         root=tree,
@@ -146,10 +146,10 @@ def test_prompt_baseline_excludes_only_the_named_draft(
 
 
 @pytest.mark.parametrize(
-    "exclusion", ["prompts/base.md", "prompts/missing.md"]
+    argnames="exclusion", argvalues=["prompts/base.md", "prompts/missing.md"]
 )
 def test_prompt_baseline_rejects_invalid_exclusions(
-    tree: Path, exclusion: str
+    *, tree: Path, exclusion: str
 ) -> None:
     with pytest.raises(
         ValueError, match="configured prompt file after the first"
@@ -162,9 +162,11 @@ def test_prompt_baseline_rejects_invalid_exclusions(
         )
 
 
-@pytest.mark.parametrize("question_type", ["code", "fullstack"])
+@pytest.mark.parametrize(
+    argnames="question_type", argvalues=["code", "fullstack"]
+)
 def test_publish_guidelines_updates_existing_metadata_only(
-    tree: Path, client: MagicMock, question_type: str
+    *, tree: Path, client: MagicMock, question_type: str
 ) -> None:
     client.questions.get.return_value = Question(
         id="13",
@@ -196,8 +198,8 @@ def test_publish_guidelines_updates_existing_metadata_only(
 
 
 @pytest.mark.parametrize(
-    ("views", "error"),
-    [
+    argnames=("views", "error"),
+    argvalues=[
         ("", "requires questions or previews"),
         (
             "previews: [{language: java, name: One}, {language: java, name: Two}]\n",
@@ -206,10 +208,10 @@ def test_publish_guidelines_updates_existing_metadata_only(
     ],
 )
 def test_inspect_rejects_empty_or_ambiguous_mappings(
-    tree: Path, capsys: pytest.CaptureFixture[str], views: str, error: str
+    *, tree: Path, capsys: pytest.CaptureFixture[str], views: str, error: str
 ) -> None:
     (tree / "guides/guide-interviewer-guideline.yml").write_text(
-        "version: 1\nquestion_type: code\n" + views, encoding="utf-8"
+        data="version: 1\nquestion_type: code\n" + views, encoding="utf-8"
     )
     with pytest.raises(SystemExit) as failure:
         main(
@@ -227,8 +229,9 @@ def test_inspect_rejects_empty_or_ambiguous_mappings(
     assert error in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("delete_templates", [False, True])
+@pytest.mark.parametrize(argnames="delete_templates", argvalues=[False, True])
 def test_orphans_ignores_managed_and_unrelated_records(
+    *,
     tree: Path,
     client: MagicMock,
     capsys: pytest.CaptureFixture[str],
@@ -263,10 +266,10 @@ def test_orphans_ignores_managed_and_unrelated_records(
         client.interview_templates.delete.assert_not_called()
 
 
-def test_inspect_unprovisioned_linked_question(tmp_path: Path) -> None:
+def test_inspect_unprovisioned_linked_question(*, tmp_path: Path) -> None:
     project = tmp_path / "hackerrank-question.yml"
     project.write_text(
-        dedent(
+        data=dedent(
             text="""\
             version: 1
             question_type: fullstack
@@ -278,7 +281,7 @@ def test_inspect_unprovisioned_linked_question(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     (tmp_path / "guide-interviewer-guideline.yml").write_text(
-        dedent(
+        data=dedent(
             text="""\
             version: 1
             question_type: fullstack

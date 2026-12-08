@@ -12,12 +12,14 @@ pytestmark = pytest.mark.skipif(os.name != "posix", reason="Uses POSIX Bash")
 
 
 @pytest.fixture
-def manifest(tmp_path: Path) -> Path:
-    (tmp_path / "source.txt").write_text("candidate starter", encoding="utf-8")
+def manifest(*, tmp_path: Path) -> Path:
+    (tmp_path / "source.txt").write_text(
+        data="candidate starter", encoding="utf-8"
+    )
     (tmp_path / "excluded.txt").touch()
     path = tmp_path / "hackerrank-question.yml"
     path.write_text(
-        dedent(
+        data=dedent(
             text="""\
 version: 1
 question_type: fullstack
@@ -38,7 +40,7 @@ configuration:
 
 
 def test_validate_project_runs_in_uploaded_archive(
-    manifest: Path, capsys: pytest.CaptureFixture[str]
+    *, manifest: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     main(
         argv=[
@@ -53,13 +55,13 @@ def test_validate_project_runs_in_uploaded_archive(
 
 
 def test_validate_project_reports_menu_failure(
-    manifest: Path, capsys: pytest.CaptureFixture[str]
+    *, manifest: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     text = manifest.read_text(encoding="utf-8").replace(
         "test: cd .. && test -f challenge/installed && test -f challenge/source.txt && test ! -f challenge/excluded.txt",
         "test: exit 23",
     )
-    manifest.write_text(text, encoding="utf-8")
+    manifest.write_text(data=text, encoding="utf-8")
     with pytest.raises(SystemExit) as error:
         main(argv=["validate-project", str(manifest)])
     assert error.value.code == 1

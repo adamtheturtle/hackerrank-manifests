@@ -29,7 +29,7 @@ from hackerrank_manifests.sync import (
 )
 
 
-def test_publish_shards_before_templates(tmp_path: Path) -> None:
+def test_publish_shards_before_templates(*, tmp_path: Path) -> None:
     """Assign projects and variants to one shard and retain template order."""
     first = tmp_path / "first.yml"
     second = tmp_path / "second.yml"
@@ -95,6 +95,7 @@ def test_publish_shards_before_templates(tmp_path: Path) -> None:
 
 
 def test_unrecorded_question_requires_serial_publication(
+    *,
     tmp_path: Path,
 ) -> None:
     """Reject shards before issuing writes for unrecorded questions."""
@@ -113,9 +114,9 @@ def test_unrecorded_question_requires_serial_publication(
     upload_project.assert_not_called()
 
 
-@pytest.mark.parametrize("status", ["archived", None])
+@pytest.mark.parametrize(argnames="status", argvalues=["archived", None])
 def test_unusable_question_cannot_receive_an_archive(
-    tmp_path: Path, status: str | None
+    *, tmp_path: Path, status: str | None
 ) -> None:
     """Protect the question before replacing its project."""
     with HackerRank(api_key="synthetic") as sdk:
@@ -189,7 +190,7 @@ def test_new_variant_initializes_its_archive_before_polling() -> None:
     client.questions.create.return_value = current
     client.questions.wait_until_readable.return_value = current
 
-    def prepare(question: Question | None) -> VariantContent:
+    def prepare(question: Question | None, /) -> VariantContent:
         assert question is None
         return VariantContent(
             question_type=QuestionType.FULLSTACK,
@@ -201,7 +202,9 @@ def test_new_variant_initializes_its_archive_before_polling() -> None:
                 ),
                 archive=Archive(filename="example.zip", content=b"starter"),
             ),
-            changes=lambda _: QuestionChanges(internal_notes="<p>Guide</p>"),
+            changes=lambda _, /: QuestionChanges(
+                internal_notes="<p>Guide</p>"
+            ),
         )
 
     assert sync_variant(client, None, prepare=prepare) == "15"
@@ -214,6 +217,7 @@ def test_new_variant_initializes_its_archive_before_polling() -> None:
 
 
 def test_template_requires_active_questions_and_deduplicates_before_sharing(
+    *,
     tmp_path: Path,
 ) -> None:
     """Validate references and reconcile a single membership per question."""
@@ -247,7 +251,7 @@ def test_template_requires_active_questions_and_deduplicates_before_sharing(
     client.interview_templates.explicit_sharing_roles.update_access.assert_not_called()
 
 
-def test_named_variant_reuses_an_active_question(tmp_path: Path) -> None:
+def test_named_variant_reuses_an_active_question(*, tmp_path: Path) -> None:
     """A preview resolves through the active inventory and skips duplicate updates."""
     with HackerRank(api_key="synthetic") as sdk:
         client = MagicMock(spec=sdk)
