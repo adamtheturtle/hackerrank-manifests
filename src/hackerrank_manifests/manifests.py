@@ -44,6 +44,14 @@ class Configuration(BaseModel):
     has_webserver: bool | None = None
 
 
+class GuidelineNotes(BaseModel):
+    """A language variant of a generated interviewer guideline."""
+
+    model_config = ConfigDict(extra="forbid")
+    mapping: Nonempty
+    language: Nonempty
+
+
 class QuestionManifest(Declaration):
     """Metadata for one question and its optional starter archive."""
 
@@ -56,6 +64,7 @@ class QuestionManifest(Declaration):
     recommended_duration: Annotated[int, Field(gt=0)]
     internal_notes: str | None = None
     internal_notes_file: Nonempty | None = None
+    internal_notes_from: GuidelineNotes | None = None
     languages: list[Nonempty] | None = None
     environment_name: Nonempty | None = None
     tags: list[Nonempty] | None = None
@@ -311,6 +320,10 @@ def prepare_question(
     statement = render_problem_statement(
         statement=statement, format=item.problem_statement_format
     )
+    if item.internal_notes_from is not None:
+        raise ValueError(
+            f"{path}: internal_notes_from requires configured publishing"
+        )
     notes = item.internal_notes
     if item.internal_notes_file is not None:
         if notes is not None:

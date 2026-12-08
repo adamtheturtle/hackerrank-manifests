@@ -101,7 +101,23 @@ Templates can refer to a ``*-interviewer-guideline.yml`` mapping with
 by name. Link a project using ``language`` and ``project`` in a question
 entry. The generated HTML lives at ``<mapping-stem>/<language>.html``
 under the guideline directory, with the ``-interviewer-guideline`` suffix
-removed. A workspace supplies a starter manifest and a code-editor language.
+removed.
+
+A standalone question can reuse generated interviewer notes through
+``internal_notes_from``. The mapping path is relative to the repository
+and the language selects its HTML fragment.
+
+.. code-block:: yaml
+
+   internal_notes_from:
+     mapping: guides/example-interviewer-guideline.yml
+     language: python
+
+This supplies just the notes for the standalone question. Build the
+guideline artifacts before publishing. The reference can be validated
+before the artifacts are built.
+
+A workspace supplies a starter manifest and a code-editor language.
 Set ``problem_statement`` on each variant that needs to be created without a
 project starter. A variant with a project starter can use the statement in
 that starter's manifest.

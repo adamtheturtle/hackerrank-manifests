@@ -22,6 +22,7 @@ from hackerrank_manifests.ids import record_remote_id
 from hackerrank_manifests.manifests import (
     Declaration,
     ExistingQuestion,
+    GuidelineNotes,
     Nonempty,
     PreparedQuestion,
     QuestionManifest,
@@ -135,7 +136,8 @@ class Source:
                     reference=path.relative_to(self.source).as_posix(),
                 )
                 checked_questions[resolved] = (
-                    self._question(resolved).archive is not None
+                    self._question(resolved, validate_only=True).archive
+                    is not None
                 )
             except (OSError, ValueError) as error:
                 errors.append(f"{path}: {error}")
@@ -158,8 +160,44 @@ class Source:
         if errors:
             raise ValueError("\n".join(errors))
 
-    def _question(self, path: Path, /) -> PreparedQuestion:
+    def _notes_fragment(self, *, reference: GuidelineNotes) -> Path:
+        mapping = inside(root=self.root, reference=reference.mapping)
+        if not mapping.name.endswith("-interviewer-guideline.yml"):
+            raise ValueError(
+                f"{mapping}: expected an interviewer guideline mapping"
+            )
+        guide = read_declaration(path=mapping, model=Guideline)
+        if reference.language not in {
+            view.language for view in [*guide.questions, *guide.previews]
+        }:
+            raise ValueError(
+                f"{mapping}: unknown guideline language {reference.language!r}"
+            )
+        return self.guidelines.path(
+            mapping=mapping, language=reference.language
+        )
+
+    def _question(
+        self, path: Path, /, *, validate_only: bool = False
+    ) -> PreparedQuestion:
         item = read_declaration(path=path, model=QuestionManifest)
+        if item.internal_notes_from is not None:
+            if (
+                item.internal_notes is not None
+                or item.internal_notes_file is not None
+            ):
+                raise ValueError(
+                    f"{path}: choose internal_notes, internal_notes_file, or internal_notes_from"
+                )
+            fragment = self._notes_fragment(reference=item.internal_notes_from)
+            item = item.model_copy(
+                update={
+                    "internal_notes_from": None,
+                    "internal_notes": None
+                    if validate_only
+                    else fragment.read_text(encoding="utf-8"),
+                }
+            )
         prompt = (
             None
             if item.question_type is QuestionType.DESIGN
@@ -208,6 +246,18 @@ class Source:
                 self.guidelines.path(mapping=path, language=view.language)
                 for view in [*guide.questions, *guide.previews]
             )
+        for path in self.source.rglob(pattern="hackerrank-question.yml"):
+            item = read_declaration(
+                path=inside(
+                    root=self.source,
+                    reference=path.relative_to(self.source).as_posix(),
+                ),
+                model=QuestionManifest,
+            )
+            if item.internal_notes_from is not None:
+                paths.add(
+                    self._notes_fragment(reference=item.internal_notes_from)
+                )
         self.guidelines.check(paths=paths)
 
     def _template(self, path: Path, /) -> TemplatePublication:
@@ -263,7 +313,8 @@ class Source:
                     and path not in checked_questions
                 ):
                     checked_questions[path] = (
-                        self._question(path).archive is not None
+                        self._question(path, validate_only=True).archive
+                        is not None
                     )
                 projects.append(path)
                 question = read_declaration(path=path, model=QuestionManifest)
@@ -307,7 +358,9 @@ class Source:
                 root=self.root, reference=self._workspace(view=view).starter
             )
         if path not in checked_questions:
-            checked_questions[path] = self._question(path).archive is not None
+            checked_questions[path] = (
+                self._question(path, validate_only=True).archive is not None
+            )
         if isinstance(view, View) and not checked_questions[path]:
             raise ValueError(f"{path}: workspace starter has no archive")
 
