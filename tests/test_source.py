@@ -545,3 +545,76 @@ def test_reject_invalid_starter_file_references(
     )
     with pytest.raises(ValueError, match=expected):
         load_starter(manifest=manifest, root=tmp_path)
+
+
+def test_standalone_question_publishes_existing_guide_fragment(
+    *, tmp_path: Path
+) -> None:
+    questions = tmp_path / "questions"
+    questions.mkdir()
+    manifest = questions / "hackerrank-question.yml"
+    manifest.write_text(
+        data=dedent(
+            text="""\
+            version: 1
+            question_id: '702'
+            name: Pilot
+            question_type: fullstack
+            problem_statement: Build it.
+            recommended_duration: 30
+            internal_notes_from:
+              mapping: guides/example-interviewer-guideline.yml
+              language: python
+            """
+        ),
+        encoding="utf-8",
+    )
+    guides = tmp_path / "guides"
+    guides.mkdir()
+    (guides / "example-interviewer-guideline.yml").write_text(
+        data=dedent(
+            text="""\
+            version: 1
+            question_type: fullstack
+            questions:
+              - language: python
+                question_id: '701'
+                name: Original question
+            """
+        ),
+        encoding="utf-8",
+    )
+    settings = tmp_path / "settings.toml"
+    settings.write_text(
+        data=dedent(
+            text="""\
+            source_directory = "questions"
+            guideline_directory = "build/notes"
+            guideline_source_directory = "guides"
+            language_workspaces = "questions/workspaces.yml"
+            """
+        ),
+        encoding="utf-8",
+    )
+    source = Source(root=tmp_path, config=load_config(path=settings))
+    source.validate()
+    publication = source.publication()
+    assert publication.plan().can_shard
+
+    with HackerRank(api_key="synthetic") as sdk:
+        client = MagicMock(spec=sdk)
+    with pytest.raises(FileNotFoundError, match=r"python\.html"):
+        publication.publish(client=client)
+    client.questions.update_metadata.assert_not_called()
+
+    fragment = tmp_path / "build/notes/example/python.html"
+    fragment.parent.mkdir(parents=True)
+    notes = "<p>Shared interviewer guidance.</p>\n"
+    fragment.write_text(data=notes, encoding="utf-8")
+
+    publication.publish(client=client)
+    client.questions.update_metadata.assert_called_once()
+    update = client.questions.update_metadata.call_args.kwargs
+    assert update["question_id"] == "702"
+    assert update["changes"].internal_notes == notes
+    assert update["changes"].name == "Pilot"
