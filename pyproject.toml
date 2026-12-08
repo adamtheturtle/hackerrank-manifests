@@ -70,6 +70,21 @@ forbidden_modules = [
     "hackerrank_manifests.cli",
 ]
 
+[[tool.importlinter.contracts]]
+id = "local-manifest-preparation"
+name = "Local manifest preparation stays independent of publishing and orchestration"
+type = "forbidden"
+source_modules = [
+    "hackerrank_manifests.ids",
+    "hackerrank_manifests.manifests",
+]
+forbidden_modules = [
+    "hackerrank_manifests.publishing",
+    "hackerrank_manifests.sync",
+    "hackerrank_manifests.repository",
+    "hackerrank_manifests.cli",
+]
+
 [tool.pydoclint]
 arg-type-hints-in-docstring = false
 check-return-types = false
