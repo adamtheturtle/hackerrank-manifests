@@ -82,3 +82,10 @@ style = "google"
 [tool.strict_kwargs]
 select = [ "ALL" ]
 ignore_names = [ "builtins.str" ]
+
+[tool.fixit]
+disable = ["fixit.rules"]
+enable = [
+    "fixit.rules:NoNamedTuple",
+    "fixit.rules.extra:ExplicitFrozenDataclass",
+]
