@@ -19,17 +19,19 @@ from hackerrank_manifests.repository import Repository
 
 
 @pytest.fixture
-def declaration(tmp_path: Path) -> Path:
+def declaration(*, tmp_path: Path) -> Path:
     """Create an independent repository with a project and a template."""
     project = tmp_path / "greeting"
     project.mkdir()
-    (project / "app.py").write_bytes(b"print('hello')\n")
-    (project / "private.txt").write_text("Exclude this file", encoding="utf-8")
+    (project / "app.py").write_bytes(data=b"print('hello')\n")
+    (project / "private.txt").write_text(
+        data="Exclude this file", encoding="utf-8"
+    )
     (tmp_path / "guide.html").write_text(
-        "<p>Private guide</p>", encoding="utf-8"
+        data="<p>Private guide</p>", encoding="utf-8"
     )
     (project / "hackerrank-question.yml").write_text(
-        dedent(
+        data=dedent(
             text="""\
             ---
             # Greeting exercise
@@ -51,7 +53,7 @@ def declaration(tmp_path: Path) -> Path:
         encoding="utf-8",
     )
     (tmp_path / "hackerrank-interview-template.yml").write_text(
-        dedent(
+        data=dedent(
             text="""\
             version: 1
             name: Backend interview
@@ -66,7 +68,7 @@ def declaration(tmp_path: Path) -> Path:
 
 
 def test_validate(
-    declaration: Path, capsys: pytest.CaptureFixture[str]
+    *, declaration: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     main(argv=["validate", str(declaration)])
     assert (
@@ -75,7 +77,7 @@ def test_validate(
 
 
 def test_validate_displays_question_preparation_context(
-    declaration: Path, capsys: pytest.CaptureFixture[str]
+    *, declaration: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     project = declaration / "greeting"
     (project / "app.py").unlink()
@@ -90,17 +92,17 @@ def test_validate_displays_question_preparation_context(
     )
 
 
-def test_reject_outside_repository(declaration: Path) -> None:
+def test_reject_outside_repository(*, declaration: Path) -> None:
     template = declaration / "hackerrank-interview-template.yml"
     template.write_text(
-        "version: 1\nname: Example\nquestions: [../../hackerrank-question.yml]\n",
+        data="version: 1\nname: Example\nquestions: [../../hackerrank-question.yml]\n",
         encoding="utf-8",
     )
     with pytest.raises(ValueError, match="repository-relative"):
         Repository.load(root=declaration)
 
 
-def test_validate_archive_and_notes(declaration: Path) -> None:
+def test_validate_archive_and_notes(*, declaration: Path) -> None:
     (project,) = Repository.load(root=declaration).questions
     assert project.changes.internal_notes == "<p>Private guide</p>"
     assert (
@@ -108,9 +110,11 @@ def test_validate_archive_and_notes(declaration: Path) -> None:
         == "<p>Greet <strong>the caller</strong>.</p>"
     )
     assert project.archive is not None
-    with ZipFile(BytesIO(project.archive.content)) as archive:
+    with ZipFile(
+        file=BytesIO(initial_bytes=project.archive.content)
+    ) as archive:
         assert set(archive.namelist()) == {"app.py", "hackerrank.yml"}
-        assert archive.read("app.py") == b"print('hello')\n"
+        assert archive.read(name="app.py") == b"print('hello')\n"
 
 
 @pytest.fixture
@@ -133,7 +137,7 @@ def publishing_client() -> MagicMock:
 
 
 def test_bootstrap_then_sync(
-    declaration: Path, publishing_client: MagicMock
+    *, declaration: Path, publishing_client: MagicMock
 ) -> None:
     client = publishing_client
     Repository.load(root=declaration).publish(
@@ -168,8 +172,8 @@ def test_bootstrap_then_sync(
 
 
 @pytest.mark.parametrize(
-    ("operation", "context"),
-    [
+    argnames=("operation", "context"),
+    argvalues=[
         ("wait_until_readable", "Failed to verify visibility of question 21"),
         (
             "upload_project_zip",
@@ -182,6 +186,7 @@ def test_bootstrap_then_sync(
     ],
 )
 def test_retries_partial_publication_using_recorded_id(
+    *,
     declaration: Path,
     publishing_client: MagicMock,
     operation: str,
@@ -227,16 +232,16 @@ def test_retries_partial_publication_using_recorded_id(
     publishing_client.interview_templates.create.assert_called_once()
 
 
-def test_design_html_files(tmp_path: Path) -> None:
+def test_design_html_files(*, tmp_path: Path) -> None:
     """Load standalone design content from files without building an archive."""
     design = tmp_path / "design"
     design.mkdir()
     statement = b"<p>Design a page.</p>\r\n"
     notes = b"<p>Review the responsive layout.</p>\r\n"
-    (design / "statement.html").write_bytes(statement)
-    (design / "notes.html").write_bytes(notes)
+    (design / "statement.html").write_bytes(data=statement)
+    (design / "notes.html").write_bytes(data=notes)
     (design / "hackerrank-question.yml").write_text(
-        dedent(
+        data=dedent(
             text="""\
             version: 1
             question_type: design
@@ -250,8 +255,10 @@ def test_design_html_files(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     (question,) = Repository.load(root=tmp_path).questions
-    assert question.changes.problem_statement == statement.decode("utf-8")
-    assert question.changes.internal_notes == notes.decode("utf-8")
+    assert question.changes.problem_statement == statement.decode(
+        encoding="utf-8"
+    )
+    assert question.changes.internal_notes == notes.decode(encoding="utf-8")
     assert question.archive is None
 
 
@@ -266,10 +273,12 @@ def test_render_problem_statement_treats_raw_html_as_text() -> None:
 
 
 def test_archive_command_outputs_zip(
-    declaration: Path, capsysbinary: pytest.CaptureFixture[bytes]
+    *, declaration: Path, capsysbinary: pytest.CaptureFixture[bytes]
 ) -> None:
     main(
         argv=["archive", str(declaration / "greeting/hackerrank-question.yml")]
     )
-    with ZipFile(BytesIO(capsysbinary.readouterr().out)) as archive:
+    with ZipFile(
+        file=BytesIO(initial_bytes=capsysbinary.readouterr().out)
+    ) as archive:
         assert set(archive.namelist()) == {"app.py", "hackerrank.yml"}

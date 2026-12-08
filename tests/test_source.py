@@ -15,7 +15,7 @@ from hackerrank_manifests.sync import Shard
 
 
 @pytest.fixture
-def tree(tmp_path: Path) -> Path:
+def tree(*, tmp_path: Path) -> Path:
     """A source tree with a generated question and an opaque template role."""
     files = {
         "settings.toml": dedent(
@@ -49,12 +49,12 @@ def tree(tmp_path: Path) -> Path:
     for name, content in files.items():
         path = tmp_path / name
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(content.encode("utf-8"))
+        path.write_bytes(data=content.encode(encoding="utf-8"))
     return tmp_path
 
 
 def test_check_sharding_without_built_notes(
-    tree: Path, capsys: pytest.CaptureFixture[str]
+    *, tree: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     (tree / "build/notes/guide/general.html").unlink()
     main(
@@ -70,11 +70,11 @@ def test_check_sharding_without_built_notes(
 
 
 def test_publish_plan_explains_missing_template_id(
-    tree: Path, capsys: pytest.CaptureFixture[str]
+    *, tree: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     template = tree / "questions/hackerrank-interview-template.yml"
     template.write_text(
-        template.read_text(encoding="utf-8").replace(
+        data=template.read_text(encoding="utf-8").replace(
             "template_id: '91'\n", ""
         ),
         encoding="utf-8",
@@ -89,7 +89,7 @@ def test_publish_plan_explains_missing_template_id(
             "--plan",
         ]
     )
-    assert json.loads(capsys.readouterr().out) == {
+    assert json.loads(s=capsys.readouterr().out) == {
         "can_shard": False,
         "missing_question_ids": [],
         "missing_template_ids": [str(template)],
@@ -99,10 +99,12 @@ def test_publish_plan_explains_missing_template_id(
     }
 
 
-def test_publish_plan_names_unprovisioned_variants(tree: Path) -> None:
+def test_publish_plan_names_unprovisioned_variants(*, tree: Path) -> None:
     mapping = tree / "guide-interviewer-guideline.yml"
     mapping.write_text(
-        mapping.read_text(encoding="utf-8").replace(", question_id: '35'", ""),
+        data=mapping.read_text(encoding="utf-8").replace(
+            ", question_id: '35'", ""
+        ),
         encoding="utf-8",
     )
     plan = (
@@ -117,7 +119,7 @@ def test_publish_plan_names_unprovisioned_variants(tree: Path) -> None:
 
 
 def test_validate_source_without_built_notes(
-    tree: Path, capsys: pytest.CaptureFixture[str]
+    *, tree: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     (tree / "build/notes/guide/general.html").unlink()
     main(argv=["validate", str(tree), "--config", str(tree / "settings.toml")])
@@ -127,8 +129,8 @@ def test_validate_source_without_built_notes(
 
 
 @pytest.mark.parametrize(
-    ("reference", "error"),
-    [
+    argnames=("reference", "error"),
+    argvalues=[
         ("questions/missing/hackerrank-question.yml", "missing"),
         (
             "../outside/hackerrank-question.yml",
@@ -141,20 +143,24 @@ def test_validate_source_without_built_notes(
     ],
 )
 def test_validate_source_reports_bad_references(
-    tree: Path, reference: str, error: str, capsys: pytest.CaptureFixture[str]
+    *,
+    tree: Path,
+    reference: str,
+    error: str,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     template = tree / "questions/hackerrank-interview-template.yml"
     template.write_text(
-        f"version: 1\nname: Example\nquestions: [{reference}]\n",
+        data=f"version: 1\nname: Example\nquestions: [{reference}]\n",
         encoding="utf-8",
     )
     guide = tree / "guide-interviewer-guideline.yml"
     guide.write_text(
-        guide.read_text(encoding="utf-8").replace("whiteboard", "code"),
+        data=guide.read_text(encoding="utf-8").replace("whiteboard", "code"),
         encoding="utf-8",
     )
     (tree / "questions/workspaces.yml").write_text(
-        "version: 1\nlanguages: {}\n", encoding="utf-8"
+        data="version: 1\nlanguages: {}\n", encoding="utf-8"
     )
     with pytest.raises(SystemExit) as failure:
         main(
@@ -170,12 +176,12 @@ def test_validate_source_reports_bad_references(
 
 
 def test_validate_source_reports_invalid_question_assets(
-    tree: Path, capsys: pytest.CaptureFixture[str]
+    *, tree: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     design = tree / "questions/design"
     design.mkdir()
     (design / "hackerrank-question.yml").write_text(
-        dedent(
+        data=dedent(
             text="""\
             version: 1
             name: Design
@@ -189,7 +195,7 @@ def test_validate_source_reports_invalid_question_assets(
     project = tree / "questions/project"
     project.mkdir()
     (project / "hackerrank-question.yml").write_text(
-        dedent(
+        data=dedent(
             text="""\
             version: 1
             name: Project
@@ -217,9 +223,12 @@ def test_validate_source_reports_invalid_question_assets(
 
 
 @pytest.mark.parametrize(
-    "key", ["project_upload_timeout_seconds", "project_upload_timeout"]
+    argnames="key",
+    argvalues=["project_upload_timeout_seconds", "project_upload_timeout"],
 )
-def test_load_project_upload_timeout_in_seconds(tree: Path, key: str) -> None:
+def test_load_project_upload_timeout_in_seconds(
+    *, tree: Path, key: str
+) -> None:
     config = tree / "settings.toml"
     with config.open("a", encoding="utf-8") as settings:
         settings.write(f"{key} = 3.5\n")
@@ -227,7 +236,7 @@ def test_load_project_upload_timeout_in_seconds(tree: Path, key: str) -> None:
     assert load_config(path=config).project_upload_timeout_seconds == 3.5
 
 
-def test_publish_generated_notes_in_question_phase(tree: Path) -> None:
+def test_publish_generated_notes_in_question_phase(*, tree: Path) -> None:
     source = Source(root=tree, config=load_config(path=tree / "settings.toml"))
     with HackerRank(api_key="synthetic") as sdk:
         client = MagicMock(spec=sdk)
@@ -259,14 +268,17 @@ def test_publish_generated_notes_in_question_phase(tree: Path) -> None:
 
 
 def test_option_question_can_share_html_within_the_source_tree(
+    *,
     tree: Path,
 ) -> None:
     (tree / "questions/hackerrank-interview-template.yml").unlink()
     question = tree / "questions/option/hackerrank-question.yml"
     question.parent.mkdir()
-    (tree / "questions/statement.html").write_bytes(b"<p>Design it.</p>\r\n")
+    (tree / "questions/statement.html").write_bytes(
+        data=b"<p>Design it.</p>\r\n"
+    )
     question.write_text(
-        dedent(
+        data=dedent(
             text="""\
             version: 1
             question_id: '35'
@@ -291,9 +303,9 @@ def test_option_question_can_share_html_within_the_source_tree(
     )
 
 
-def test_bootstrap_generated_whiteboard_question(tree: Path) -> None:
+def test_bootstrap_generated_whiteboard_question(*, tree: Path) -> None:
     (tree / "guide-interviewer-guideline.yml").write_text(
-        dedent(
+        data=dedent(
             text="""\
             version: 1
             question_type: whiteboard
@@ -336,8 +348,8 @@ def test_bootstrap_generated_whiteboard_question(tree: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    ("prompt_files", "expected_prompt"),
-    [
+    argnames=("prompt_files", "expected_prompt"),
+    argvalues=[
         (
             "    system_prompt_files: [prompts/base.md, prompts/extra.md]\n",
             "Base instructions.\n\nUse examples.\r\n",
@@ -346,10 +358,10 @@ def test_bootstrap_generated_whiteboard_question(tree: Path) -> None:
     ],
 )
 def test_bootstrap_generated_project_with_workspace_and_prompt(
-    tree: Path, prompt_files: str, expected_prompt: str | None
+    *, tree: Path, prompt_files: str, expected_prompt: str | None
 ) -> None:
     (tree / "guide-interviewer-guideline.yml").write_text(
-        dedent(
+        data=dedent(
             text="""\
             version: 1
             question_type: fullstack
@@ -362,14 +374,14 @@ def test_bootstrap_generated_project_with_workspace_and_prompt(
         encoding="utf-8",
     )
     (tree / "questions/workspaces.yml").write_text(
-        "version: 1\nlanguages: {general: {starter: project/starter.yml, code_language: python3}}\n",
+        data="version: 1\nlanguages: {general: {starter: project/starter.yml, code_language: python3}}\n",
         encoding="utf-8",
     )
     project = tree / "project"
     project.mkdir()
-    (project / "app.py").write_bytes(b"pass\n")
+    (project / "app.py").write_bytes(data=b"pass\n")
     (project / "starter.yml").write_text(
-        dedent(
+        data=dedent(
             text="""\
             version: 1
             question_type: fullstack
@@ -413,16 +425,16 @@ def test_bootstrap_generated_project_with_workspace_and_prompt(
     )
 
 
-@pytest.mark.parametrize("inventory", [None, "[]"])
+@pytest.mark.parametrize(argnames="inventory", argvalues=[None, "[]"])
 def test_missing_guideline_artifacts_prevent_remote_writes(
-    tree: Path, inventory: str | None
+    *, tree: Path, inventory: str | None
 ) -> None:
     if inventory is None:
         (tree / "build/notes/guide/general.html").unlink()
         expected = "general.html"
     else:
         (tree / "build/notes/index.json").write_text(
-            inventory, encoding="utf-8"
+            data=inventory, encoding="utf-8"
         )
         with (tree / "settings.toml").open("a", encoding="utf-8") as settings:
             settings.write('guideline_index = "build/notes/index.json"\n')
