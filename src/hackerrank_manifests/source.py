@@ -302,7 +302,7 @@ class Source:
         publish_guidelines(
             client=client,
             root=self.root,
-            guides=guides,
+            guides=dict(sorted(guides.items())),
             artifacts=self.guidelines,
         )
 
