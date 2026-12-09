@@ -120,6 +120,13 @@ A language list sets the variant order. Use ``all`` to keep the mapping's
 declaration order. Replace bare paths in existing templates with the matching
 explicit entry when updating the publication configuration.
 
+Set ``require_question_ids = true`` at the top level to have
+``hackerrank-manifests validate --config publishing.toml`` require recorded
+question IDs in the publication targets and in declarations discovered under
+``source_directory`` and ``guideline_source_directory``. This includes guide
+previews and project manifests beside guides. Create a question in HackerRank
+and record the assigned ID before adding its declaration.
+
 Set ``project_upload_timeout_seconds`` to override the SDK timeout for
 uploading project ZIP files.
 

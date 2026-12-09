@@ -158,6 +158,66 @@ def test_validate_source_without_built_notes(*, tree: Path) -> None:
     assert "Validated HackerRank question declarations" in result.stdout
 
 
+@pytest.mark.parametrize(argnames="require_ids", argvalues=[False, True])
+def test_validate_can_require_recorded_question_ids(
+    *, tree: Path, require_ids: bool
+) -> None:
+    config = tree / "settings.toml"
+    config.write_text(
+        data=config.read_text(encoding="utf-8")
+        + '\nguideline_source_directory = "."\n'
+        + f"require_question_ids = {str(require_ids).lower()}\n",
+        encoding="utf-8",
+    )
+    yaml = YAML()
+    project_manifest = {
+        "version": 1,
+        "question_type": "whiteboard",
+        "name": "New question",
+        "problem_statement": "Discuss the design.",
+        "recommended_duration": 30,
+    }
+    for directory in (tree / "questions/project", tree / "beside-guide"):
+        directory.mkdir()
+        yaml.dump(
+            data=project_manifest, stream=directory / "hackerrank-question.yml"
+        )
+
+    mapping = tree / "guide-interviewer-guideline.yml"
+    guide = yaml.load(stream=mapping)
+    del guide["questions"][0]["question_id"]
+    yaml.dump(data=guide, stream=mapping)
+    yaml.dump(
+        data={
+            "version": 1,
+            "question_type": "whiteboard",
+            "previews": [{"language": "draft", "name": "Local draft"}],
+        },
+        stream=tree / "unreferenced-interviewer-guideline.yml",
+    )
+
+    result = CliRunner().invoke(
+        cli=main,
+        args=["validate", str(tree), "--config", str(config)],
+        env={"HACKERRANK_API_TOKEN": None},
+    )
+
+    if require_ids:
+        assert result.exit_code == 1
+        assert "Missing HackerRank question_id" in result.stderr
+        assert "questions/project/hackerrank-question.yml" in result.stderr
+        assert "beside-guide/hackerrank-question.yml" in result.stderr
+        assert (
+            result.stderr.count("guide-interviewer-guideline.yml (general)")
+            == 1
+        )
+        assert (
+            "unreferenced-interviewer-guideline.yml (draft)" in result.stderr
+        )
+    else:
+        assert result.exit_code == 0, result.output
+
+
 @pytest.mark.parametrize(
     argnames=("reference", "error"),
     argvalues=[
