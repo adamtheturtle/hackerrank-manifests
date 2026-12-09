@@ -14,6 +14,7 @@ from hackerrank_manifests.guidelines import (
 from hackerrank_manifests.manifests import (
     ExistingQuestion,
     GuidelineReference,
+    ProjectReference,
     QuestionManifest,
     TemplateManifest,
     inside,
@@ -72,8 +73,24 @@ def inspect_manifests(
     questions: dict[str, QuestionIdentity] = {}
     templates: dict[str, TemplateManifest] = {}
     guidelines: dict[str, ResolvedGuideline] = {}
-    for candidate in sorted(source.rglob(pattern="hackerrank-question.yml")):
+    question_references = {
+        candidate.relative_to(root).as_posix()
+        for candidate in source.rglob(pattern="hackerrank-question.yml")
+    }
+    for candidate in sorted(
+        source.rglob(pattern="hackerrank-interview-template*.yml")
+    ):
         reference = candidate.relative_to(root).as_posix()
+        template = read_declaration(
+            path=inside(root=root, reference=reference), model=TemplateManifest
+        )
+        templates[reference] = template
+        question_references.update(
+            entry.project
+            for entry in template.questions
+            if isinstance(entry, ProjectReference)
+        )
+    for reference in sorted(question_references):
         item = read_declaration(
             path=inside(root=root, reference=reference), model=QuestionManifest
         )
@@ -82,13 +99,6 @@ def inspect_manifests(
             question_id=item.question_id,
             question_type=item.question_type,
             system_prompt_files=item.system_prompt_files or [],
-        )
-    for candidate in sorted(
-        source.rglob(pattern="hackerrank-interview-template*.yml")
-    ):
-        reference = candidate.relative_to(root).as_posix()
-        templates[reference] = read_declaration(
-            path=inside(root=root, reference=reference), model=TemplateManifest
         )
     if guides is not None:
         for candidate in sorted(
