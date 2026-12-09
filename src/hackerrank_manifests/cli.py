@@ -275,7 +275,7 @@ def prompt(
     exclude_from_baseline: str | None,
     output: str,
 ) -> None:
-    """Write a manifest's resolved prompts or linked project path."""
+    """Write resolved prompt values or a linked project path."""
     selection = inspect_prompt(
         root=root.resolve(strict=True),
         manifest=manifest,

@@ -1,8 +1,12 @@
 Usage: hackerrank-manifests prompt [OPTIONS] MANIFEST
 
-  Write a manifest's resolved prompts as JSON.
+  Write resolved prompt values or a linked project path.
 
 Options:
   --root PATH
   --language TEXT
-  -h, --help       Show this message and exit.
+  --exclude-from-baseline TEXT    Omit this prompt file from the baseline.
+  --output [json|configured|baseline|project]
+                                  Write the complete selection or one raw value.
+                                  [default: json]
+  -h, --help                      Show this message and exit.
