@@ -206,23 +206,22 @@ def test_validate_guideline_question_ids_ignores_unclaimed_targets(
 ) -> None:
     """Preview and unresolved variants do not reserve an existing ID."""
     guide = tree / "guides/guide-interviewer-guideline.yml"
-    guide.write_text(
-        data=dedent(
-            text="""\
-            version: 1
-            question_type: fullstack
-            questions:
-              - language: python
-                project: projects/hackerrank-question.yml
-              - language: ruby
-                name: Unresolved
-            previews:
-              - language: java
-                name: Preview
-                question_id: '13'
-            """
-        ),
-        encoding="utf-8",
+    YAML().dump(
+        data={
+            "version": 1,
+            "question_type": "fullstack",
+            "questions": [
+                {
+                    "language": "python",
+                    "project": "projects/hackerrank-question.yml",
+                },
+                {"language": "ruby", "name": "Unresolved"},
+            ],
+            "previews": [
+                {"language": "java", "name": "Preview", "question_id": "13"}
+            ],
+        },
+        stream=guide,
     )
     index = inspect_manifests(
         root=tree, source=tree / "projects", guides=tree / "guides"
@@ -235,18 +234,15 @@ def test_publish_guidelines_rejects_duplicate_targets_before_reading_artifacts(
 ) -> None:
     """Direct IDs and project-linked IDs share a publishing target."""
     second = tree / "guides/second-interviewer-guideline.yml"
-    second.write_text(
-        data=dedent(
-            text="""\
-            version: 1
-            question_type: code
-            questions:
-              - language: go
-                name: Second
-                question_id: '13'
-            """
-        ),
-        encoding="utf-8",
+    YAML().dump(
+        data={
+            "version": 1,
+            "question_type": "code",
+            "questions": [
+                {"language": "go", "name": "Second", "question_id": "13"}
+            ],
+        },
+        stream=second,
     )
     expected_message = f"{second}: duplicate question 13"
     with pytest.raises(
