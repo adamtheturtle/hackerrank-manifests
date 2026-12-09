@@ -23,6 +23,7 @@ from hackerrank_manifests.guidelines import (
     resolve_view,
 )
 from hackerrank_manifests.ids import record_remote_id
+from hackerrank_manifests.inspection import inspect_manifests
 from hackerrank_manifests.manifests import (
     Declaration,
     ExistingQuestion,
@@ -39,6 +40,7 @@ from hackerrank_manifests.manifests import (
 )
 from hackerrank_manifests.sync import (
     Publication,
+    PublicationPlan,
     QuestionVariant,
     TemplatePublication,
     TemplateQuestions,
@@ -77,6 +79,7 @@ class SourceConfig(BaseModel):
     language_workspaces: str
     publication: PublicationTargets
     adopt_questions_by_name: bool = True
+    require_question_ids: bool = False
     verify_project_type: bool = True
     project_upload_timeout_seconds: float | None = Field(
         default=None,
@@ -184,7 +187,39 @@ class Source:
                 errors.append(f"{path}: {error}")
         if errors:
             raise ValueError("\n".join(errors))
-        self.publication().plan()
+        plan = self.publication().plan()
+        if self.config.require_question_ids:
+            self._require_question_ids(plan=plan)
+
+    def _require_question_ids(self, *, plan: PublicationPlan) -> None:
+        index = inspect_manifests(
+            root=self.root, source=self.source, guides=self.guidelines.mappings
+        )
+        projects = {
+            path
+            for path, question in index.questions.items()
+            if question.question_id is None
+        }
+        projects.update(
+            path.relative_to(self.root).as_posix()
+            for path in plan.missing_question_ids
+        )
+        variants = {
+            f"{path} ({view.language})"
+            for path, mapping in index.guidelines.items()
+            for view in [*mapping.questions, *mapping.previews]
+            if view.question_id is None
+        }
+        variants.update(
+            f"{view.manifest.relative_to(self.root).as_posix()} ({view.language})"
+            for view in plan.unresolved_variants
+        )
+        if projects or variants:
+            locations = "\n".join(sorted(projects | variants))
+            raise ValueError(
+                "Missing HackerRank question_id. Create the question in HackerRank "
+                f"and record its ID:\n{locations}"
+            )
 
     def _notes_fragment(self, *, reference: GuidelineNotes) -> Path:
         mapping = inside(root=self.root, reference=reference.mapping)
