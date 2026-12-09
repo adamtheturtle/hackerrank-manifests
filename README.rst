@@ -134,6 +134,12 @@ question IDs in the publication targets and in declarations discovered under
 previews and project manifests beside guides. Create a question in HackerRank
 and record the assigned ID before adding its declaration.
 
+Set ``require_fullstack_system_prompts = true`` at the top level to have
+``validate --config publishing.toml`` require ``system_prompt_files`` for
+fullstack declarations in ``source_directory`` and
+``guideline_source_directory``, including their resolved guideline variants.
+A guideline variant linked to a project uses that project's prompt files.
+
 Set ``project_upload_timeout_seconds`` to override the SDK timeout for
 uploading project ZIP files.
 
