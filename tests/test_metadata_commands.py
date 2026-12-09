@@ -1,6 +1,7 @@
 """Verify the shared metadata commands with synthetic manifests."""
 
 import json
+import re
 from pathlib import Path
 from textwrap import dedent
 from unittest.mock import MagicMock
@@ -231,9 +232,10 @@ def test_publish_guidelines_rejects_duplicate_targets_before_reading_artifacts(
         ),
         encoding="utf-8",
     )
+    expected_message = f"{second}: duplicate question 13"
     with pytest.raises(
         ValueError,
-        match=r"second-interviewer-guideline\.yml: duplicate question 13",
+        match=rf"\A{re.escape(expected_message)}\Z",
     ):
         publish_guidelines(
             client=client,
