@@ -226,16 +226,22 @@ def test_publish_guidelines_rejects_duplicate_targets_before_reading_artifacts(
     """Direct IDs and project-linked IDs share a publishing target."""
     second = tree / "guides/second-interviewer-guideline.yml"
     second.write_text(
-        data=(
-            "version: 1\nquestion_type: code\nquestions:\n"
-            "  - language: go\n    name: Second\n    question_id: '13'\n"
+        data=dedent(
+            text="""\
+            version: 1
+            question_type: code
+            questions:
+              - language: go
+                name: Second
+                question_id: '13'
+            """
         ),
         encoding="utf-8",
     )
     expected_message = f"{second}: duplicate question 13"
     with pytest.raises(
         ValueError,
-        match=rf"\A{re.escape(expected_message)}\Z",
+        match=rf"\A{re.escape(pattern=expected_message)}\Z",
     ):
         publish_guidelines(
             client=client,
