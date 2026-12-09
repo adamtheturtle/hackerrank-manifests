@@ -151,3 +151,16 @@ hooks = [
     groups = ["lint-pre-commit"],
   },
 ]
+
+[[repos]]
+repo = "local"
+
+[[repos.hooks]]
+id = "pyproject-fmt"
+name = "Format pyproject.toml"
+entry = "uv run --locked --group=dev pyproject-fmt"
+language = "system"
+types = ["toml"]
+files = { glob = "pyproject.toml" }
+groups = ["lint-pre-commit"]
+stages = ["pre-commit"]
