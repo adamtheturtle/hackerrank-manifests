@@ -288,6 +288,7 @@ dev = [
     { name = "actionlint-py" },
     { name = "check-wheel-contents" },
     { name = "import-linter" },
+    { name = "no-defaults" },
     { name = "no-tuple-returns" },
     { name = "prek" },
     { name = "pydoclint" },
@@ -313,6 +314,7 @@ dev = [
     { name = "actionlint-py", specifier = "==1.7.12.25" },
     { name = "check-wheel-contents", specifier = "==0.6.3" },
     { name = "import-linter", specifier = "==2.17" },
+    { name = "no-defaults", specifier = "==2026.9.1" },
     { name = "no-tuple-returns", specifier = "==2026.12.7" },
     { name = "prek", specifier = "==0.6.0" },
     { name = "pydoclint", specifier = "==0.12.0" },
@@ -585,6 +587,20 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/d0/6f/43edf3be2748d0e40974a5ee046a8bb4c9961a4bdd3e7d5c6dcbf32d1af6/mypy_extensions-1.2.0.tar.gz", hash = "sha256:c6e275a07f1c2fc096b62940452d0eaa3f3af7de45d704787866240a7c6d5a51", size = 6566, upload-time = "2026-11-03T16:26:33.692Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/b5/99/7b1adac7e97ce7bbda34792dc6e9b2f5cc5cffd1875883f78a818b2a2687/mypy_extensions-1.2.0-py3-none-any.whl", hash = "sha256:993e7a20aa5671eb41a7132cf555af30062da99729601601b9a8382b11cae768", size = 5114, upload-time = "2026-11-03T16:26:32.731Z" },
+]
+
+[[package]]
+name = "no-defaults"
+version = "2026.9.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "ty" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/7f/e4/1d6ae2ca92de1c81f13c33f9288dba02c016e3e43b794e9017feea8dac26/no_defaults-2026.9.1.tar.gz", hash = "sha256:4896a7c80e6b4aeb746b6cf01f19dec5920a42e2f95763913227ffb27b598fe1", size = 350677, upload-time = "2026-09-01T10:32:12.765Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/ee/7f/d167db7f3500793bbaa730710dea7eceab47e0ddb748c040aaa7b3892e36/no_defaults-2026.9.1-py3-none-macosx_11_0_arm64.whl", hash = "sha256:84807575eca53f72547a0d03ab518d8ef34541698ccc9c3114e8671469f07a49", size = 2669892, upload-time = "2026-09-01T10:32:07.637Z" },
+    { url = "https://files.pythonhosted.org/packages/c7/af/4e98e63a8fd6ce61a21493b094078d675d678447049686868b5877edc726/no_defaults-2026.9.1-py3-none-manylinux_2_39_x86_64.whl", hash = "sha256:898c2fbf07992438b1a50f21f42d4cf6109cd2a2887d975b3bb36c1d2aa3f5c4", size = 2905390, upload-time = "2026-09-01T10:32:09.595Z" },
+    { url = "https://files.pythonhosted.org/packages/12/fa/3486fe771b5e76cfca6a7a3c1ccb9c81c08881cfae5aea8f766aff6af05b/no_defaults-2026.9.1-py3-none-win_amd64.whl", hash = "sha256:7ac612f2d54a157e3888ff9cdbd3e8e8d8a3901212a6e7efe32a3ae6870654a1", size = 2616576, upload-time = "2026-09-01T10:32:11.315Z" },
 ]
 
 [[package]]
