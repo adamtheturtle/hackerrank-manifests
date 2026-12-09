@@ -66,9 +66,25 @@ def tree(*, tmp_path: Path) -> Path:
     return tmp_path
 
 
-def test_check_sharding_without_built_notes(
-    *, tree: Path, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize(
+    argnames=("recorded_template_id", "expected"),
+    argvalues=[(True, "true"), (False, "false")],
+)
+def test_check_sharding_without_built_notes_or_credentials(
+    *,
+    tree: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    recorded_template_id: bool,
+    expected: str,
 ) -> None:
+    monkeypatch.delenv(name="HACKERRANK_API_TOKEN", raising=False)
+    if not recorded_template_id:
+        template = tree / "questions/hackerrank-interview-template.yml"
+        yaml = YAML()
+        data = yaml.load(stream=template)
+        del data["template_id"]
+        yaml.dump(data=data, stream=template)
     (tree / "build/notes/guide/general.html").unlink()
     main(
         argv=[
@@ -79,7 +95,7 @@ def test_check_sharding_without_built_notes(
             "--check-sharding",
         ]
     )
-    assert capsys.readouterr().out == "true\n"
+    assert capsys.readouterr().out == f"{expected}\n"
 
 
 def test_publish_plan_explains_missing_template_id(
