@@ -207,11 +207,21 @@ def test_validate_guideline_question_ids_ignores_unclaimed_targets(
     """Preview and unresolved variants do not reserve an existing ID."""
     guide = tree / "guides/guide-interviewer-guideline.yml"
     guide.write_text(
-        data=guide.read_text(encoding="utf-8").replace(
-            "previews:",
-            "  - language: ruby\n    name: Unresolved\npreviews:",
-        )
-        + "    question_id: '13'\n",
+        data=dedent(
+            text="""\
+            version: 1
+            question_type: fullstack
+            questions:
+              - language: python
+                project: projects/hackerrank-question.yml
+              - language: ruby
+                name: Unresolved
+            previews:
+              - language: java
+                name: Preview
+                question_id: '13'
+            """
+        ),
         encoding="utf-8",
     )
     index = inspect_manifests(
