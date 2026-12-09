@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import tomllib
+from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
 
+from hackerrank.client import HackerRank
 from hackerrank.types import Question, QuestionChanges, QuestionType
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
@@ -13,8 +15,10 @@ from hackerrank_manifests.artifacts import GuidelineArtifacts
 from hackerrank_manifests.guidelines import (
     Guideline,
     ProjectView,
+    ResolvedGuideline,
     View,
     guideline_changes,
+    publish_guidelines,
     render_system_prompt,
     resolve_view,
 )
@@ -23,6 +27,7 @@ from hackerrank_manifests.manifests import (
     Declaration,
     ExistingQuestion,
     GuidelineNotes,
+    GuidelineReference,
     Nonempty,
     PreparedQuestion,
     QuestionManifest,
@@ -44,6 +49,22 @@ from hackerrank_manifests.sync import (
 )
 
 
+class PublicationTargets(BaseModel):
+    """Explicit root manifests for configured publication."""
+
+    model_config = ConfigDict(extra="forbid")
+    templates: list[Nonempty] = Field(default_factory=list)
+    standalone_questions: list[Nonempty] = Field(default_factory=list)
+
+
+@dataclass(frozen=True, kw_only=True)
+class _SelectedGuideline:
+    path: Path
+    question_type: QuestionType
+    views: list[View | ProjectView]
+    published_languages: set[str]
+
+
 class SourceConfig(BaseModel):
     """Paths and publishing options for a source tree."""
 
@@ -53,6 +74,7 @@ class SourceConfig(BaseModel):
     guideline_source_directory: str | None = None
     guideline_index: str | None = None
     language_workspaces: str
+    publication: PublicationTargets
     adopt_questions_by_name: bool = True
     verify_project_type: bool = True
     project_upload_timeout_seconds: float | None = Field(
@@ -159,6 +181,7 @@ class Source:
                 errors.append(f"{path}: {error}")
         if errors:
             raise ValueError("\n".join(errors))
+        self.publication().plan()
 
     def _notes_fragment(self, *, reference: GuidelineNotes) -> Path:
         mapping = inside(root=self.root, reference=reference.mapping)
@@ -213,44 +236,113 @@ class Source:
             file_root=self.source,
         )
 
+    def _template_paths(self) -> list[Path]:
+        return list(
+            dict.fromkeys(
+                inside(root=self.root, reference=reference)
+                for reference in self.config.publication.templates
+            )
+        )
+
     def publication(self) -> Publication:
-        """Discover all source manifests without reading generated HTML."""
-        return Publication.discover(
-            root=self.source,
+        """Select publication targets without reading generated HTML."""
+        template_paths = self._template_paths()
+        projects = {
+            inside(root=self.root, reference=reference)
+            for reference in self.config.publication.standalone_questions
+        }
+        for path in template_paths:
+            projects.update(self._template(path).questions().project_paths)
+        question_paths = sorted(projects)
+        return Publication.from_paths(
+            question_paths=question_paths,
+            template_paths=template_paths,
             read_question_id=lambda path, /: (
                 read_declaration(path=path, model=QuestionManifest).question_id
             ),
             prepare_question=self._question,
             load_template=self._template,
             adopt_by_name=self.adopt_questions_by_name,
-            preflight=self._preflight_guidelines,
+            preflight=partial(
+                self._preflight_guidelines,
+                template_paths=template_paths,
+                question_paths=question_paths,
+            ),
             verify_type=self.config.verify_project_type,
         )
 
-    def _preflight_guidelines(self) -> None:
-        paths: set[Path] = set()
-        references: set[Path] = set()
-        for template in self.source.rglob(
-            pattern="hackerrank-interview-template*.yml"
-        ):
+    def publish_guidelines(self, *, client: HackerRank) -> None:
+        """Update guidelines for recorded questions in the selected templates."""
+        guides: dict[Path, ResolvedGuideline] = {}
+        seen: set[tuple[Path, str]] = set()
+        for template in self._template_paths():
             item = read_declaration(path=template, model=TemplateManifest)
-            references.update(
-                inside(root=self.root, reference=ref)
-                for ref in item.questions
-                if isinstance(ref, str)
-                and ref.endswith("-interviewer-guideline.yml")
-            )
-        for path in sorted(references):
-            guide = read_declaration(path=path, model=Guideline)
-            paths.update(
-                self.guidelines.path(mapping=path, language=view.language)
-                for view in [*guide.questions, *guide.previews]
-            )
-        for path in self.source.rglob(pattern="hackerrank-question.yml"):
+            for reference in item.questions:
+                if not isinstance(reference, GuidelineReference):
+                    continue
+                selected = self._selected_guideline(reference=reference)
+                for view in selected.views:
+                    key = (selected.path, view.language)
+                    if (
+                        view.language in selected.published_languages
+                        and key not in seen
+                    ):
+                        seen.add(key)
+                        guide = guides.setdefault(
+                            selected.path,
+                            ResolvedGuideline(
+                                question_type=selected.question_type,
+                                questions=[],
+                                previews=[],
+                            ),
+                        )
+                        guide.questions.append(
+                            resolve_view(root=self.root, view=view)
+                        )
+        publish_guidelines(
+            client=client,
+            root=self.root,
+            guides=guides,
+            artifacts=self.guidelines,
+        )
+
+    def _selected_guideline(
+        self, *, reference: GuidelineReference
+    ) -> _SelectedGuideline:
+        path = inside(root=self.root, reference=reference.guideline)
+        guide = read_declaration(path=path, model=Guideline)
+        return _SelectedGuideline(
+            path=path,
+            question_type=guide.question_type,
+            published_languages={view.language for view in guide.questions},
+            views=reference.select(
+                variants={
+                    view.language: view
+                    for view in [*guide.questions, *guide.previews]
+                }
+            ),
+        )
+
+    def _preflight_guidelines(
+        self, *, template_paths: list[Path], question_paths: list[Path]
+    ) -> None:
+        paths: set[Path] = set()
+        for template in template_paths:
+            item = read_declaration(path=template, model=TemplateManifest)
+            for reference in item.questions:
+                if isinstance(reference, GuidelineReference):
+                    selected = self._selected_guideline(reference=reference)
+                    paths.update(
+                        self.guidelines.path(
+                            mapping=selected.path, language=view.language
+                        )
+                        for view in selected.views
+                    )
+        for path in question_paths:
             item = read_declaration(
                 path=inside(
-                    root=self.source,
-                    reference=path.relative_to(self.source).as_posix(),
+                    root=self.root,
+                    reference=path.relative_to(self.root).as_posix(),
                 ),
                 model=QuestionManifest,
             )
@@ -282,32 +374,40 @@ class Source:
         projects: list[Path] = []
         missing: list[Path] = []
         entries: list[int | QuestionVariant] = []
-        seen: set[Path] = set()
+        seen_projects: set[Path] = set()
+        seen_variants: set[tuple[Path, str]] = set()
         for reference in manifest.questions:
             if isinstance(reference, ExistingQuestion):
                 entries.append(int(reference.question_id))
-                continue
-            path = inside(root=self.root, reference=reference)
-            if path in seen:
-                continue
-            seen.add(path)
-            if path.name.endswith("-interviewer-guideline.yml"):
-                guide = read_declaration(path=path, model=Guideline)
-                for view in [*guide.questions, *guide.previews]:
+            elif isinstance(reference, GuidelineReference):
+                selected = self._selected_guideline(reference=reference)
+                for view in selected.views:
+                    key = (selected.path, view.language)
+                    if key in seen_variants:
+                        continue
+                    seen_variants.add(key)
                     if checked_questions is not None:
                         self._validate_view(
                             view=view,
-                            question_type=guide.question_type,
+                            question_type=selected.question_type,
                             checked_questions=checked_questions,
+                        )
+                    if isinstance(view, ProjectView):
+                        projects.append(
+                            inside(root=self.root, reference=view.project)
                         )
                     entries.append(
                         self._variant(
-                            path=path,
-                            declared_type=guide.question_type,
+                            path=selected.path,
+                            declared_type=selected.question_type,
                             view=view,
                         )
                     )
             else:
+                path = inside(root=self.root, reference=reference.project)
+                if path in seen_projects:
+                    continue
+                seen_projects.add(path)
                 if (
                     checked_questions is not None
                     and path not in checked_questions

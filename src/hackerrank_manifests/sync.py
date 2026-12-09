@@ -430,10 +430,11 @@ class Publication:
     preflight: Callable[[], None] | None = None
 
     @classmethod
-    def discover(
+    def from_paths(
         cls,
         *,
-        root: Path,
+        question_paths: Sequence[Path],
+        template_paths: Sequence[Path],
         read_question_id: Callable[[Path], str | None],
         prepare_question: Callable[[Path], PreparedQuestion],
         load_template: Callable[[Path], TemplatePublication],
@@ -441,7 +442,7 @@ class Publication:
         adopt_by_name: bool = True,
         verify_type: bool = True,
     ) -> Publication:
-        """Discover local declarations and defer preparing assets until publication."""
+        """Load only the given manifests, preparing assets at publication time."""
 
         def upload(
             *, client: HackerRank, path: Path, create_missing: bool
@@ -462,19 +463,13 @@ class Publication:
                 print(f"Skipped {path}: missing question_id")
 
         question_ids = {
-            path.resolve(): read_question_id(path)
-            for path in sorted(root.rglob(pattern="hackerrank-question.yml"))
+            path.resolve(): read_question_id(path) for path in question_paths
         }
         return cls(
             question_ids=question_ids,
             upload_question=upload,
             preflight=preflight,
-            templates=[
-                load_template(path)
-                for path in sorted(
-                    root.rglob(pattern="hackerrank-interview-template*.yml")
-                )
-            ],
+            templates=[load_template(path) for path in template_paths],
         )
 
     def plan(self) -> PublicationPlan:

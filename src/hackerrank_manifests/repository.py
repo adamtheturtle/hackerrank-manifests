@@ -1,31 +1,20 @@
-"""Prepare and publish manifests from a repository directory."""
+"""Validate manifests from a repository directory."""
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from hackerrank.client import HackerRank
-
-from hackerrank_manifests.ids import record_remote_id as record_remote_id
 from hackerrank_manifests.manifests import (
     ExistingQuestion,
+    GuidelineReference,
     PreparedQuestion,
     TemplateManifest,
     inside,
     prepare_question,
     read_declaration,
 )
-from hackerrank_manifests.publishing import (
-    publication_step,
-    require_active_question,
-)
-from hackerrank_manifests.sync import (
-    TemplatePublication,
-    TemplateQuestions,
-    sync_question,
-)
+from hackerrank_manifests.publishing import publication_step
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -39,7 +28,7 @@ class PreparedTemplate:
 
 @dataclass(frozen=True, kw_only=True)
 class Repository:
-    """Validated local input for an entire publication."""
+    """Validated local manifests."""
 
     questions: tuple[PreparedQuestion, ...]
     templates: tuple[PreparedTemplate, ...]
@@ -74,10 +63,14 @@ class Repository:
                 if isinstance(entry, ExistingQuestion):
                     references.append(entry)
                     continue
-                target = inside(root=root, reference=entry)
+                if isinstance(entry, GuidelineReference):
+                    raise ValueError(
+                        f"{path}: guideline references require configured publishing"
+                    )
+                target = inside(root=root, reference=entry.project)
                 if target not in questions:
                     raise ValueError(
-                        f"{path}: no question manifest at {entry!r}"
+                        f"{path}: no question manifest at {entry.project!r}"
                     )
                 references.append(target)
             templates.append(
@@ -90,71 +83,3 @@ class Repository:
         return cls(
             questions=tuple(questions.values()), templates=tuple(templates)
         )
-
-    def publish(
-        self,
-        *,
-        client: HackerRank,
-        create_missing: bool = False,
-        adopt_by_name: bool = True,
-        log: Callable[[str], None] = print,
-    ) -> None:
-        """Publish questions first and templates only after they succeed."""
-        ids = {
-            item.path: item.declaration.question_id for item in self.questions
-        }
-        for template in self.templates:
-            if template.declaration.template_id is None and not create_missing:
-                continue
-            for reference in template.references:
-                if isinstance(reference, ExistingQuestion):
-                    require_active_question(
-                        client=client, question_id=reference.question_id
-                    )
-                elif ids[reference] is None and not create_missing:
-                    raise ValueError(
-                        f"{reference}: template requires a question ID"
-                    )
-        for item in self.questions:
-            ids[item.path] = sync_question(
-                client=client,
-                question=item,
-                create_missing=create_missing,
-                adopt_by_name=adopt_by_name,
-                log=log,
-            )
-        for item in self.templates:
-            declaration = item.declaration
-            if declaration.template_id is None and not create_missing:
-                log(f"Skipped {item.path}: missing template_id")
-                continue
-            ordered_ids: list[int] = []
-            for reference in item.references:
-                question_id = (
-                    reference.question_id
-                    if isinstance(reference, ExistingQuestion)
-                    else ids[reference]
-                )
-                if question_id is None:
-                    raise ValueError(
-                        f"{reference}: template requires a question ID"
-                    )
-                ordered_ids.append(int(question_id))
-
-            TemplatePublication(
-                path=item.path,
-                name=declaration.name,
-                template_id=declaration.template_id,
-                role_id=declaration.role_id,
-                scorecard_id=declaration.scorecard_id,
-                teams=declaration.shared_teams,
-                adopt_by_name=adopt_by_name,
-                questions=lambda ids=ordered_ids, /: TemplateQuestions(
-                    known_ids=ids
-                ),
-            ).publish(
-                client=client,
-                create_missing=create_missing,
-                templates_only=True,
-                log=log,
-            )

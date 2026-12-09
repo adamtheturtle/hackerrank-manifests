@@ -10,7 +10,7 @@ with ``uv tool install <wheel-url>`` or ``pip install <wheel-url>``.
 Run against a directory containing declarations::
 
     hackerrank-manifests validate ./interviews
-    hackerrank-manifests sync ./interviews
+    hackerrank-manifests sync ./interviews --config ./interviews/publishing.toml
 
 Validation runs offline and checks starter files, note files, prompts, and
 template references. Sync reads the token from ``HACKERRANK_API_TOKEN``.
@@ -69,7 +69,7 @@ questions, in interview order:
    version: 1
    name: Backend interview
    questions:
-     - greeting/hackerrank-question.yml
+     - project: greeting/hackerrank-question.yml
      - question_id: "123456"
 
 Optional template fields include ``template_id``, ``role_id``,
@@ -92,6 +92,33 @@ containing these repository-relative paths:
    source_directory = "questions"
    guideline_directory = "build/notes"
    language_workspaces = "questions/workspaces.yml"
+
+   [publication]
+   templates = ["questions/hackerrank-interview-template.yml"]
+   standalone_questions = ["questions/practice/hackerrank-question.yml"]
+
+The publication table lists the templates to sync and any questions to
+publish outside those templates. The question phase also includes projects
+referenced directly or through selected guideline variants. Archive and
+workspace starters used as inputs do not become publication targets. Local
+validation and inspection still discover manifests for review.
+
+Template entries identify their reference type explicitly. Use ``project``
+for a single question manifest, ``question_id`` for an independently managed
+record, or ``guideline`` with ``languages`` for generated variants:
+
+.. code-block:: yaml
+
+   questions:
+     - project: questions/practice/hackerrank-question.yml
+     - guideline: guides/example-interviewer-guideline.yml
+       languages: [python]
+     - guideline: guides/another-interviewer-guideline.yml
+       languages: all
+
+A language list sets the variant order. Use ``all`` to keep the mapping's
+declaration order. Replace bare paths in existing templates with the matching
+explicit entry when updating the publication configuration.
 
 Set ``project_upload_timeout_seconds`` to override the SDK timeout for
 uploading project ZIP files.
@@ -134,7 +161,7 @@ Set ``guideline_source_directory`` to preserve source subdirectories in the
 expected HTML paths. Set ``guideline_index`` to the Sphinx
 ``interviewer-guidelines/index.json`` to require those paths in the export
 inventory. The publisher checks the required fragments before any writes.
-Standalone ``publish-guidelines`` accepts the same inventory via ``--index``.
+Standalone ``publish-guidelines`` reads the same inventory from the configuration.
 
 Run ``sync --config publishing.toml --check-sharding`` to print the
 sharding decision without credentials or generated HTML. Run
@@ -171,8 +198,8 @@ Pass the resolved mappings you plan to use together to
 for duplicate question IDs before rendering or publishing. The validator
 ignores previews and questions awaiting an ID.
 
-Run ``publish-guidelines --guides guides --output build/notes`` to update the
-metadata and notes of existing questions from generated HTML. Use
+Run ``publish-guidelines --config publishing.toml`` to update the metadata
+and notes of recorded guideline variants in the selected templates. Use
 ``orphans --source-directory questions`` to report active account records
 whose name matches a declaration and whose ID differs from the recorded ID.
 Pass ``--delete-templates`` only after confirming the reported templates are

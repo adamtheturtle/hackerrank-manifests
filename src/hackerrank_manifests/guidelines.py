@@ -188,24 +188,12 @@ def publish_guidelines(
     *,
     client: HackerRank,
     root: Path,
-    mappings: Path,
-    output: Path,
-    index: Path | None = None,
+    guides: Mapping[Path, ResolvedGuideline],
+    artifacts: GuidelineArtifacts,
 ) -> None:
-    """Update existing questions from rendered notes and declared metadata."""
+    """Update the selected questions from rendered notes and declared metadata."""
     targets: dict[str, _PreparedGuideline] = {}
-    artifacts = GuidelineArtifacts(
-        output=output, mappings=mappings, index=index
-    )
     paths: set[Path] = set()
-    guides: dict[Path, ResolvedGuideline] = {}
-    for candidate in sorted(
-        mappings.rglob(pattern="*-interviewer-guideline.yml")
-    ):
-        path = inside(
-            root=root, reference=candidate.relative_to(root).as_posix()
-        )
-        guides[candidate] = resolve_guideline(root=root, path=path)
     validate_guideline_question_ids(guidelines=guides)
     for candidate, guide in guides.items():
         path = candidate.resolve()

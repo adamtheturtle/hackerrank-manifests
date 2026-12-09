@@ -13,7 +13,6 @@ from hackerrank.client import HackerRank
 from hackerrank.exceptions import HackerRankError
 from hackerrank.transports import HTTPX2Transport
 
-from hackerrank_manifests.guidelines import publish_guidelines
 from hackerrank_manifests.inspection import inspect_manifests, inspect_prompt
 from hackerrank_manifests.manifests import inside, load_starter
 from hackerrank_manifests.orphans import report_orphans
@@ -93,7 +92,8 @@ def validate(*, root: Path, config: Path | None) -> None:
 @click.option(
     "--config",
     type=click.Path(path_type=Path),
-    help="Settings for a generated source tree",
+    required=True,
+    help="Settings and explicit targets for publication",
 )
 @click.option(
     "--create-missing",
@@ -114,7 +114,7 @@ def validate(*, root: Path, config: Path | None) -> None:
 def sync(
     *,
     root: Path,
-    config: Path | None,
+    config: Path,
     create_missing: bool,
     adopt_by_name: bool | None,
     check_sharding: bool,
@@ -130,52 +130,38 @@ def sync(
         raise click.UsageError(
             message="--check-sharding, --plan, --question-shard, and --templates-only are mutually exclusive."
         )
-    settings = load_config(path=config) if config is not None else None
-    publication = (
-        Source(
-            root=root, config=settings, adopt_by_name=adopt_by_name
-        ).publication()
-        if settings is not None
-        else None
-    )
+    settings = load_config(path=config)
+    publication = Source(
+        root=root, config=settings, adopt_by_name=adopt_by_name
+    ).publication()
     shard = (
         Shard(index=question_shard[0], count=question_shard[1])
         if question_shard is not None
         else None
     )
-    if publication is None and (
-        check_sharding or plan or templates_only or shard is not None
-    ):
-        raise click.UsageError(
-            message="Publication planning and sharding require --config"
+    if plan:
+        readiness = publication.plan()
+        click.echo(
+            message=json.dumps(
+                obj={
+                    "can_shard": readiness.can_shard,
+                    **asdict(obj=readiness),
+                },
+                default=str,
+            )
         )
-    if publication is not None:
-        if plan:
-            readiness = publication.plan()
-            click.echo(
-                message=json.dumps(
-                    obj={
-                        "can_shard": readiness.can_shard,
-                        **asdict(obj=readiness),
-                    },
-                    default=str,
-                )
-            )
-            return
-        if check_sharding:
-            click.echo(message=str(publication.can_shard).lower())
-            return
-        if (shard is not None or templates_only) and not publication.can_shard:
-            raise click.UsageError(
-                message="Sharded publishing requires recorded IDs and resolved references"
-            )
+        return
+    if check_sharding:
+        click.echo(message=str(publication.can_shard).lower())
+        return
+    if (shard is not None or templates_only) and not publication.can_shard:
+        raise click.UsageError(
+            message="Sharded publishing requires recorded IDs and resolved references"
+        )
     token = _api_token()
     with ExitStack() as stack:
         transport = None
-        if (
-            settings is not None
-            and settings.project_upload_timeout_seconds is not None
-        ):
+        if settings.project_upload_timeout_seconds is not None:
             transport = stack.enter_context(
                 cm=HTTPX2Transport(
                     project_upload_timeout=settings.project_upload_timeout_seconds
@@ -184,19 +170,12 @@ def sync(
         client = stack.enter_context(
             cm=HackerRank(api_key=token, retries=3, transport=transport)
         )
-        if publication is None:
-            Repository.load(root=root).publish(
-                client=client,
-                create_missing=create_missing,
-                adopt_by_name=adopt_by_name is not False,
-            )
-        else:
-            publication.publish(
-                client=client,
-                create_missing=create_missing,
-                shard=shard,
-                templates_only=templates_only,
-            )
+        publication.publish(
+            client=client,
+            create_missing=create_missing,
+            shard=shard,
+            templates_only=templates_only,
+        )
 
 
 @main.command()
@@ -261,29 +240,17 @@ def orphans(
 
 @main.command(name="publish-guidelines")
 @click.option("--root", type=click.Path(path_type=Path), default=Path.cwd)
-@click.option("--guides", required=True)
-@click.option("--output", required=True, type=click.Path(path_type=Path))
-@click.option(
-    "--index", type=click.Path(path_type=Path), help="Sphinx export inventory"
-)
-def publish_guidelines_command(
-    *, root: Path, guides: str, output: Path, index: Path | None
-) -> None:
-    """Update existing questions from generated guidelines."""
-    root = root.resolve(strict=True)
+@click.option("--config", required=True, type=click.Path(path_type=Path))
+def publish_guidelines_command(*, root: Path, config: Path) -> None:
+    """Update existing questions in the selected templates from generated guidelines."""
+    source = Source(root=root, config=load_config(path=config))
     with (
         HTTPX2Transport() as transport,
         HackerRank(
             api_key=_api_token(), transport=transport, retries=2
         ) as client,
     ):
-        publish_guidelines(
-            client=client,
-            root=root,
-            mappings=inside(root=root, reference=guides),
-            output=output.resolve(),
-            index=index,
-        )
+        source.publish_guidelines(client=client)
 
 
 @main.command()

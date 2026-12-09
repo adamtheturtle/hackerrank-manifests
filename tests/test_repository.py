@@ -18,6 +18,11 @@ from ruamel.yaml.comments import CommentedMap
 from hackerrank_manifests.cli import main
 from hackerrank_manifests.manifests import render_problem_statement
 from hackerrank_manifests.repository import Repository
+from hackerrank_manifests.source import (
+    PublicationTargets,
+    Source,
+    SourceConfig,
+)
 
 
 @pytest.fixture
@@ -59,7 +64,7 @@ def declaration(*, tmp_path: Path) -> Path:
             "name": "Backend interview",
             "questions": [
                 {"question_id": "13"},
-                "greeting/hackerrank-question.yml",
+                {"project": "greeting/hackerrank-question.yml"},
             ],
         },
         stream=tmp_path / "hackerrank-interview-template.yml",
@@ -94,7 +99,7 @@ def test_reject_outside_repository(*, declaration: Path) -> None:
         data={
             "version": 1,
             "name": "Example",
-            "questions": ["../../hackerrank-question.yml"],
+            "questions": [{"project": "../../hackerrank-question.yml"}],
         },
         stream=template,
     )
@@ -136,13 +141,26 @@ def publishing_client() -> MagicMock:
     return client
 
 
+@pytest.fixture
+def source(*, declaration: Path) -> Source:
+    return Source(
+        root=declaration,
+        config=SourceConfig(
+            source_directory=".",
+            guideline_directory="notes",
+            language_workspaces="workspaces.yml",
+            publication=PublicationTargets(
+                templates=["hackerrank-interview-template.yml"]
+            ),
+        ),
+    )
+
+
 def test_bootstrap_then_sync(
-    *, declaration: Path, publishing_client: MagicMock
+    *, declaration: Path, publishing_client: MagicMock, source: Source
 ) -> None:
     client = publishing_client
-    Repository.load(root=declaration).publish(
-        client=client, create_missing=True
-    )
+    source.publication().publish(client=client, create_missing=True)
     client.interview_templates.create.assert_called_once_with(
         name="Backend interview", role_id=None, question_ids=[13, 21]
     )
@@ -163,7 +181,7 @@ def test_bootstrap_then_sync(
         "---\n# Greeting exercise\nversion: 1\nquestion_id: '21'\n"
     )
 
-    Repository.load(root=declaration).publish(client=client)
+    source.publication().publish(client=client)
     client.questions.create.assert_called_once()
     client.interview_templates.create.assert_called_once()
     client.interview_templates.reconcile_question_order.assert_called_with(
@@ -189,6 +207,7 @@ def test_retries_partial_publication_using_recorded_id(
     *,
     declaration: Path,
     publishing_client: MagicMock,
+    source: Source,
     operation: str,
     context: str,
 ) -> None:
@@ -199,7 +218,7 @@ def test_retries_partial_publication_using_recorded_id(
     manifest = declaration / "greeting/hackerrank-question.yml"
 
     with pytest.raises(HackerRankError) as failure:
-        Repository.load(root=declaration).publish(
+        source.publication().publish(
             client=publishing_client, create_missing=True
         )
 
@@ -211,9 +230,7 @@ def test_retries_partial_publication_using_recorded_id(
     publishing_client.interview_templates.create.assert_not_called()
 
     action.side_effect = None
-    Repository.load(root=declaration).publish(
-        client=publishing_client, create_missing=True
-    )
+    source.publication().publish(client=publishing_client, create_missing=True)
 
     publishing_client.questions.create.assert_called_once()
     publishing_client.questions.wait_until_readable.assert_called_once()
