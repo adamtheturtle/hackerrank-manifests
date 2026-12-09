@@ -10,7 +10,10 @@ from hackerrank.client import HackerRank
 from hackerrank.types import InterviewTemplate, Question, QuestionChanges
 
 from hackerrank_manifests.cli import main
-from hackerrank_manifests.guidelines import publish_guidelines
+from hackerrank_manifests.guidelines import (
+    publish_guidelines,
+    validate_guideline_question_ids,
+)
 from hackerrank_manifests.inspection import inspect_manifests, inspect_prompt
 from hackerrank_manifests.orphans import report_orphans
 
@@ -195,6 +198,50 @@ def test_publish_guidelines_updates_existing_metadata_only(
     )
     client.questions.upload_project_zip.assert_not_called()
     client.interview_templates.update.assert_not_called()
+
+
+def test_validate_guideline_question_ids_ignores_unclaimed_targets(
+    *, tree: Path
+) -> None:
+    """Preview and unresolved variants do not reserve an existing ID."""
+    guide = tree / "guides/guide-interviewer-guideline.yml"
+    guide.write_text(
+        data=guide.read_text(encoding="utf-8").replace(
+            "previews:",
+            "  - language: ruby\n    name: Unresolved\npreviews:",
+        )
+        + "    question_id: '13'\n",
+        encoding="utf-8",
+    )
+    index = inspect_manifests(
+        root=tree, source=tree / "projects", guides=tree / "guides"
+    )
+    validate_guideline_question_ids(guidelines=index.guidelines)
+
+
+def test_publish_guidelines_rejects_duplicate_targets_before_reading_artifacts(
+    *, tree: Path, client: MagicMock
+) -> None:
+    """Direct IDs and project-linked IDs share a publishing target."""
+    second = tree / "guides/second-interviewer-guideline.yml"
+    second.write_text(
+        data=(
+            "version: 1\nquestion_type: code\nquestions:\n"
+            "  - language: go\n    name: Second\n    question_id: '13'\n"
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(
+        ValueError,
+        match=r"second-interviewer-guideline\.yml: duplicate question 13",
+    ):
+        publish_guidelines(
+            client=client,
+            root=tree,
+            mappings=tree / "guides",
+            output=tree / "output",
+        )
+    assert not client.mock_calls
 
 
 @pytest.mark.parametrize(
