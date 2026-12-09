@@ -885,3 +885,62 @@ def test_validate_can_require_configured_template_coverage(
         assert "(draft)" not in result.stderr
     else:
         assert result.exit_code == 0, result.output
+
+
+def test_validate_can_require_fullstack_system_prompts(*, tree: Path) -> None:
+    yaml = YAML()
+    config = tree / "settings.toml"
+    config.write_text(
+        data=config.read_text(encoding="utf-8")
+        + '\nguideline_source_directory = "guides"\n'
+        + "require_fullstack_system_prompts = true\n",
+        encoding="utf-8",
+    )
+    questions = tree / "guides"
+    questions.mkdir()
+    project = questions / "hackerrank-question.yml"
+    declaration = {
+        "version": 1,
+        "question_type": "fullstack",
+        "name": "Project",
+        "problem_statement": "Build it.",
+        "recommended_duration": 30,
+    }
+    yaml.dump(data=declaration, stream=project)
+    mapping = questions / "interview-interviewer-guideline.yml"
+    ruby: dict[str, object] = {"language": "ruby", "name": "Ruby project"}
+    draft: dict[str, object] = {
+        "language": "typescript",
+        "name": "Draft project",
+    }
+    guide = {
+        "version": 1,
+        "question_type": "fullstack",
+        "questions": [
+            {
+                "language": "python",
+                "project": "guides/hackerrank-question.yml",
+            },
+            ruby,
+        ],
+        "previews": [draft],
+    }
+    yaml.dump(data=guide, stream=mapping)
+    args = ["validate", str(tree), "--config", str(config)]
+    invalid = CliRunner().invoke(cli=main, args=args)
+    assert invalid.exit_code == 1
+    assert "need system_prompt_files" in invalid.stderr
+    assert "guides/hackerrank-question.yml" in invalid.stderr
+    for language in ("python", "ruby", "typescript"):
+        assert (
+            f"guides/interview-interviewer-guideline.yml ({language})"
+            in invalid.stderr
+        )
+
+    declaration["system_prompt_files"] = ["prompts/base.md"]
+    yaml.dump(data=declaration, stream=project)
+    ruby["system_prompt_files"] = ["prompts/base.md"]
+    draft["system_prompt_files"] = ["prompts/base.md"]
+    yaml.dump(data=guide, stream=mapping)
+    valid = CliRunner().invoke(cli=main, args=args)
+    assert valid.exit_code == 0, valid.output

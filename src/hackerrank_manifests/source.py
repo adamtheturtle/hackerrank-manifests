@@ -23,7 +23,7 @@ from hackerrank_manifests.guidelines import (
     resolve_view,
 )
 from hackerrank_manifests.ids import record_remote_id
-from hackerrank_manifests.inspection import inspect_manifests
+from hackerrank_manifests.inspection import ManifestIndex, inspect_manifests
 from hackerrank_manifests.manifests import (
     Declaration,
     ExistingQuestion,
@@ -80,6 +80,7 @@ class SourceConfig(BaseModel):
     publication: PublicationTargets
     adopt_questions_by_name: bool = True
     require_question_ids: bool = False
+    require_fullstack_system_prompts: bool = False
     verify_project_type: bool = True
     project_upload_timeout_seconds: float | None = Field(
         default=None,
@@ -188,13 +189,23 @@ class Source:
         if errors:
             raise ValueError("\n".join(errors))
         plan = self.publication().plan()
-        if self.config.require_question_ids:
-            self._require_question_ids(plan=plan)
+        if (
+            self.config.require_question_ids
+            or self.config.require_fullstack_system_prompts
+        ):
+            index = inspect_manifests(
+                root=self.root,
+                source=self.source,
+                guides=self.guidelines.mappings,
+            )
+            if self.config.require_question_ids:
+                self._require_question_ids(index=index, plan=plan)
+            if self.config.require_fullstack_system_prompts:
+                _require_fullstack_system_prompts(index=index)
 
-    def _require_question_ids(self, *, plan: PublicationPlan) -> None:
-        index = inspect_manifests(
-            root=self.root, source=self.source, guides=self.guidelines.mappings
-        )
+    def _require_question_ids(
+        self, *, index: ManifestIndex, plan: PublicationPlan
+    ) -> None:
         projects = {
             path
             for path, question in index.questions.items()
@@ -683,3 +694,24 @@ class Source:
         ):
             return QuestionType.FULLSTACK
         return declared
+
+
+def _require_fullstack_system_prompts(*, index: ManifestIndex) -> None:
+    missing = [
+        path
+        for path, question in index.questions.items()
+        if question.question_type is QuestionType.FULLSTACK
+        and not question.system_prompt_files
+    ]
+    missing.extend(
+        f"{path} ({view.language})"
+        for path, mapping in index.guidelines.items()
+        if mapping.question_type is QuestionType.FULLSTACK
+        for view in [*mapping.questions, *mapping.previews]
+        if not view.system_prompt_files
+    )
+    if missing:
+        locations = "\n".join(sorted(missing))
+        raise ValueError(
+            f"Fullstack question declarations need system_prompt_files:\n{locations}"
+        )
