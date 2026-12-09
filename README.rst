@@ -186,6 +186,14 @@ question, template, and guideline metadata as JSON. Paths are relative to the
 repository root. The ``prompt`` command returns the composed prompt, its first
 fragment, and the linked starter path for a question or guideline language.
 
+Install the ``replay`` extra and put Codex on PATH to try those prompts locally.
+For example, run ``hackerrank-manifests replay-prompt guides/example-interviewer-guideline.yml --language python``.
+Use ``--baseline`` to try the first prompt fragment on its own, or
+``--scenario path.yml`` to compare the prompts using a YAML conversation
+with ``candidate`` and ``interviewer`` turns. Use ``--exclude-prompt`` with
+either flag to omit one configured fragment from the baseline. A linked
+project supplies its configured starter archive unless you pass ``--starter``.
+
 In Python, call ``hackerrank_manifests.inspection.inspect_manifests()``
 with the repository root and absolute source and guide paths. It returns
 a typed ``ManifestIndex`` with ``template_questions()`` for expanding template

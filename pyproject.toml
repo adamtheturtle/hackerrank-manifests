@@ -19,10 +19,12 @@ dependencies = [
 ]
 urls.Source = "https://github.com/adamtheturtle/hackerrank-manifests"
 scripts.hackerrank-manifests = "hackerrank_manifests.cli:main"
+optional-dependencies.replay = ["steering-replay>=2026.12.9.2"]
 
 [dependency-groups]
 format-dedent = ["format-dedent==0.2.0"]
 dev = [
+  "hackerrank-manifests[replay]",
   "import-linter==2.17",
   "no-tuple-returns==2026.12.7",
   "actionlint-py==1.7.12.25",

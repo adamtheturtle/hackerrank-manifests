@@ -1,6 +1,7 @@
 """Verify the shared metadata commands with synthetic manifests."""
 
 import json
+import os
 import re
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -152,6 +153,82 @@ def test_prompt_uses_selected_variant_and_preserves_fragment_bytes(
         "prompt": "Base.\n\nUse examples.\r\n",
         "project": "projects/hackerrank-question.yml",
     }
+
+
+@pytest.mark.parametrize(argnames="override_starter", argvalues=[False, True])
+def test_replay_prompt_uses_manifest_inputs(
+    *, tree: Path, override_starter: bool
+) -> None:
+    project = tree / "projects/hackerrank-question.yml"
+    yaml = YAML()
+    manifest = yaml.load(stream=project)
+    manifest["archive_files"] = ["app.py"]
+    manifest["configuration"] = {
+        "has_webserver": False,
+        "menu": {"run": "python app.py"},
+    }
+    yaml.dump(data=manifest, stream=project)
+    (project.parent / "app.py").write_text(data="pass\n", encoding="utf-8")
+    bin_dir = tree / "bin"
+    bin_dir.mkdir()
+    codex = bin_dir / "codex"
+    record = tree / "codex-args.txt"
+    codex.write_text(
+        data='#!/bin/sh\nprintf \'%s\\n\' "$@" > "$REPLAY_RECORD"\nexit 7\n',
+        encoding="utf-8",
+    )
+    codex.chmod(mode=0o755)
+    args = [
+        "replay-prompt",
+        "guides/guide-interviewer-guideline.yml",
+        "--root",
+        str(tree),
+        "--language",
+        "python",
+        "--baseline",
+        "--exclude-prompt",
+        "prompts/hints.md",
+    ]
+    starter = tree / "starter" if override_starter else None
+    if starter is not None:
+        starter.mkdir()
+        (starter / "app.py").write_text(data="# override\n", encoding="utf-8")
+        args.extend(["--starter", str(starter)])
+
+    result = CliRunner().invoke(
+        cli=main,
+        args=args,
+        env={
+            "PATH": f"{bin_dir}{os.pathsep}{os.environ.get(key='PATH', default='')}",
+            "REPLAY_RECORD": str(record),
+        },
+    )
+
+    assert result.exit_code == 7, result.output
+    argv = record.read_text(encoding="utf-8").splitlines()
+    assert argv[0] == "-C"
+    assert argv[-1] == 'developer_instructions="Base.\\n"'
+    workspace = Path(argv[1])
+    expected = "# override\n" if override_starter else "pass\n"
+    assert (workspace / "app.py").read_text(encoding="utf-8") == expected
+
+
+def test_replay_exclusion_requires_a_baseline_or_scenario(
+    *, tree: Path
+) -> None:
+    result = CliRunner().invoke(
+        cli=main,
+        args=[
+            "replay-prompt",
+            str(tree / "projects/hackerrank-question.yml"),
+            "--exclude-prompt",
+            "prompts/hints.md",
+        ],
+    )
+    assert result.exit_code == 2
+    assert (
+        "--exclude-prompt requires --baseline or --scenario." in result.stderr
+    )
 
 
 @pytest.mark.parametrize(

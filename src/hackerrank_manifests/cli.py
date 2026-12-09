@@ -12,6 +12,7 @@ import click
 from hackerrank.client import HackerRank
 from hackerrank.exceptions import HackerRankError
 from hackerrank.transports import HTTPX2Transport
+from ruamel.yaml.error import YAMLError
 
 from hackerrank_manifests.inspection import inspect_manifests, inspect_prompt
 from hackerrank_manifests.manifests import inside, load_starter
@@ -54,7 +55,7 @@ class _ManifestGroup(click.Group):
                 error=error,
                 message=f"HackerRank request failed (HTTP {error.status_code}).",
             ) from error
-        except (OSError, ValueError, KeyError) as error:
+        except (OSError, ValueError, KeyError, YAMLError) as error:
             raise _command_error(error=error, message=str(error)) from error
 
 
@@ -263,6 +264,91 @@ def prompt(*, manifest: str, root: Path, language: str | None) -> None:
         root=root.resolve(strict=True), manifest=manifest, language=language
     )
     click.echo(message=selection.model_dump_json())
+
+
+@main.command(name="replay-prompt")
+@click.argument("manifest", type=click.Path(dir_okay=False, path_type=Path))
+@click.option("--root", type=click.Path(path_type=Path), default=Path.cwd)
+@click.option("--language", help="Language entry in a guideline manifest.")
+@click.option("--baseline", is_flag=True, help="Run only the baseline.")
+@click.option(
+    "--exclude-prompt",
+    help="Omit this repository-relative file from the baseline.",
+)
+@click.option(
+    "--starter",
+    type=click.Path(
+        exists=True, file_okay=False, path_type=Path, resolve_path=True
+    ),
+    help="Use this starter directory in place of the manifest archive.",
+)
+@click.option(
+    "--scenario",
+    "scenarios",
+    type=click.Path(
+        exists=True, dir_okay=False, path_type=Path, resolve_path=True
+    ),
+    multiple=True,
+    help="Replay this YAML scenario. Repeat to run several scenarios.",
+)
+@click.pass_context
+def replay_prompt(
+    ctx: click.Context,
+    /,
+    *,
+    manifest: Path,
+    root: Path,
+    language: str | None,
+    baseline: bool,
+    exclude_prompt: str | None,
+    starter: Path | None,
+    scenarios: tuple[Path, ...],
+) -> None:
+    """Try a manifest's configured steering prompt with Codex."""
+    if exclude_prompt is not None and not (baseline or scenarios):
+        raise click.UsageError(
+            message="--exclude-prompt requires --baseline or --scenario."
+        )
+    try:
+        from steering_replay import PromptTarget, try_prompt
+    except ModuleNotFoundError as error:
+        if error.name != "steering_replay":
+            raise
+        raise click.ClickException(
+            message="Install hackerrank-manifests[replay] to replay prompts."
+        ) from error
+
+    root = root.resolve(strict=True)
+    selection = inspect_prompt(
+        root=root,
+        manifest=(root / manifest).resolve().relative_to(root).as_posix(),
+        language=language,
+        exclude_from_baseline=exclude_prompt,
+    )
+    starter_zip = None
+    if starter is None and selection.project is not None:
+        project = load_starter(manifest=root / selection.project, root=root)
+        if project.archive is None:
+            raise ValueError(
+                f"{selection.project}: no starter archive is declared"
+            )
+        starter_zip = project.archive.content
+    ctx.exit(
+        code=try_prompt(
+            target=PromptTarget(
+                configured=selection.prompt,
+                baseline=selection.baseline,
+                starter_zip=starter_zip,
+            ),
+            baseline_only=baseline,
+            starter=starter,
+            scenario_paths=scenarios,
+            speakers={
+                "candidate": None,
+                "interviewer": "The interviewer says",
+            },
+        )
+    )
 
 
 if __name__ == "__main__":
