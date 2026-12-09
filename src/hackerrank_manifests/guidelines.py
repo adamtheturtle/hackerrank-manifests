@@ -1,6 +1,6 @@
 """Resolve guideline declarations and publish their generated notes."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -112,6 +112,26 @@ def resolve_guideline(*, root: Path, path: Path) -> ResolvedGuideline:
     )
 
 
+def validate_guideline_question_ids[Reference: str | Path](
+    *, guidelines: Mapping[Reference, ResolvedGuideline]
+) -> None:
+    """Reject duplicate targets across the supplied guideline mappings.
+
+    Preview variants and questions awaiting an ID do not claim a target.
+    """
+    seen: set[str] = set()
+    for reference, guide in guidelines.items():
+        for view in guide.questions:
+            question_id = view.question_id
+            if question_id is None:
+                continue
+            if question_id in seen:
+                raise ValueError(
+                    f"{reference}: duplicate question {question_id}"
+                )
+            seen.add(question_id)
+
+
 def render_system_prompt(
     *, root: Path, files: Sequence[str] | None
 ) -> str | None:
@@ -178,20 +198,20 @@ def publish_guidelines(
         output=output, mappings=mappings, index=index
     )
     paths: set[Path] = set()
+    guides: dict[Path, ResolvedGuideline] = {}
     for candidate in sorted(
         mappings.rglob(pattern="*-interviewer-guideline.yml")
     ):
         path = inside(
             root=root, reference=candidate.relative_to(root).as_posix()
         )
-        guide = resolve_guideline(root=root, path=path)
+        guides[candidate] = resolve_guideline(root=root, path=path)
+    validate_guideline_question_ids(guidelines=guides)
+    for candidate, guide in guides.items():
+        path = candidate.resolve()
         for view in guide.questions:
             if view.question_id is None:
                 raise ValueError(f"{path}: {view.name} requires a question_id")
-            if view.question_id in targets:
-                raise ValueError(
-                    f"{path}: duplicate question {view.question_id}"
-                )
             fragment = artifacts.path(mapping=path, language=view.language)
             paths.add(fragment)
             notes = fragment.read_text(encoding="utf-8")

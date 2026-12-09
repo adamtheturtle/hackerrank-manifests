@@ -166,6 +166,11 @@ references in order. Use ``inspection.inspect_prompt()`` for the selected prompt
 and ``hackerrank_manifests.manifests.load_starter()`` for project settings and
 archive bytes. These functions run without account credentials or generated HTML.
 
+Pass the resolved mappings you plan to use together to
+``hackerrank_manifests.guidelines.validate_guideline_question_ids()`` to check
+for duplicate question IDs before rendering or publishing. The validator
+ignores previews and questions awaiting an ID.
+
 Run ``publish-guidelines --guides guides --output build/notes`` to update the
 metadata and notes of existing questions from generated HTML. Use
 ``orphans --source-directory questions`` to report active account records

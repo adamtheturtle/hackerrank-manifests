@@ -1,6 +1,7 @@
 """Verify the shared metadata commands with synthetic manifests."""
 
 import json
+import re
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -10,7 +11,10 @@ from hackerrank.types import InterviewTemplate, Question, QuestionChanges
 from ruamel.yaml import YAML
 
 from hackerrank_manifests.cli import main
-from hackerrank_manifests.guidelines import publish_guidelines
+from hackerrank_manifests.guidelines import (
+    publish_guidelines,
+    validate_guideline_question_ids,
+)
 from hackerrank_manifests.inspection import inspect_manifests, inspect_prompt
 from hackerrank_manifests.orphans import report_orphans
 
@@ -195,6 +199,67 @@ def test_publish_guidelines_updates_existing_metadata_only(
     )
     client.questions.upload_project_zip.assert_not_called()
     client.interview_templates.update.assert_not_called()
+
+
+def test_validate_guideline_question_ids_ignores_unclaimed_targets(
+    *, tree: Path
+) -> None:
+    """Preview and unresolved variants do not reserve an existing ID."""
+    guide = tree / "guides/guide-interviewer-guideline.yml"
+    guide.write_text(
+        data=dedent(
+            text="""\
+            version: 1
+            question_type: fullstack
+            questions:
+              - language: python
+                project: projects/hackerrank-question.yml
+              - language: ruby
+                name: Unresolved
+            previews:
+              - language: java
+                name: Preview
+                question_id: '13'
+            """
+        ),
+        encoding="utf-8",
+    )
+    index = inspect_manifests(
+        root=tree, source=tree / "projects", guides=tree / "guides"
+    )
+    validate_guideline_question_ids(guidelines=index.guidelines)
+
+
+def test_publish_guidelines_rejects_duplicate_targets_before_reading_artifacts(
+    *, tree: Path, client: MagicMock
+) -> None:
+    """Direct IDs and project-linked IDs share a publishing target."""
+    second = tree / "guides/second-interviewer-guideline.yml"
+    second.write_text(
+        data=dedent(
+            text="""\
+            version: 1
+            question_type: code
+            questions:
+              - language: go
+                name: Second
+                question_id: '13'
+            """
+        ),
+        encoding="utf-8",
+    )
+    expected_message = f"{second}: duplicate question 13"
+    with pytest.raises(
+        ValueError,
+        match=rf"\A{re.escape(pattern=expected_message)}\Z",
+    ):
+        publish_guidelines(
+            client=client,
+            root=tree,
+            mappings=tree / "guides",
+            output=tree / "output",
+        )
+    assert not client.mock_calls
 
 
 @pytest.mark.parametrize(
