@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 
 import pytest
+from click.testing import CliRunner
 from ruamel.yaml import YAML
 
 from hackerrank_manifests.cli import main
@@ -46,29 +47,28 @@ def manifest(*, tmp_path: Path) -> Path:
     return path
 
 
-def test_validate_project_runs_in_uploaded_archive(
-    *, manifest: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    main(
-        argv=[
+def test_validate_project_runs_in_uploaded_archive(*, manifest: Path) -> None:
+    result = CliRunner().invoke(
+        cli=main,
+        args=[
             "validate-project",
             str(manifest),
             "--ready-command",
             "test -f ready",
-        ]
+        ],
     )
-    assert "HackerRank Run is ready" in capsys.readouterr().out
+    assert result.exit_code == 0, result.output
+    assert "HackerRank Run is ready" in result.stdout
     assert not (manifest.parent / "installed").exists()
 
 
-def test_validate_project_reports_menu_failure(
-    *, manifest: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_validate_project_reports_menu_failure(*, manifest: Path) -> None:
     yaml = YAML()
     data = yaml.load(stream=manifest)
     data["configuration"]["menu"]["test"] = "exit 23"
     yaml.dump(data=data, stream=manifest)
-    with pytest.raises(SystemExit) as error:
-        main(argv=["validate-project", str(manifest)])
-    assert error.value.code == 1
-    assert "menu command failed with status 23" in capsys.readouterr().err
+    result = CliRunner().invoke(
+        cli=main, args=["validate-project", str(manifest)]
+    )
+    assert result.exit_code == 1
+    assert "menu command failed with status 23" in result.stderr
