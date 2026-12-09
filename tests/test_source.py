@@ -67,7 +67,19 @@ def tree(*, tmp_path: Path) -> Path:
     return tmp_path
 
 
-def test_check_sharding_without_built_notes(*, tree: Path) -> None:
+@pytest.mark.parametrize(
+    argnames=("recorded_template_id", "expected"),
+    argvalues=[(True, "true"), (False, "false")],
+)
+def test_check_sharding_without_built_notes_or_credentials(
+    *, tree: Path, recorded_template_id: bool, expected: str
+) -> None:
+    if not recorded_template_id:
+        template = tree / "questions/hackerrank-interview-template.yml"
+        yaml = YAML()
+        data = yaml.load(stream=template)
+        del data["template_id"]
+        yaml.dump(data=data, stream=template)
     (tree / "build/notes/guide/general.html").unlink()
     result = CliRunner().invoke(
         cli=main,
@@ -78,9 +90,10 @@ def test_check_sharding_without_built_notes(*, tree: Path) -> None:
             str(tree / "settings.toml"),
             "--check-sharding",
         ],
+        env={"HACKERRANK_API_TOKEN": None},
     )
     assert result.exit_code == 0, result.output
-    assert result.stdout == "true\n"
+    assert result.stdout == f"{expected}\n"
 
 
 def test_publish_plan_explains_missing_template_id(*, tree: Path) -> None:
