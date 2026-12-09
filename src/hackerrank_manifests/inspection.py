@@ -77,6 +77,11 @@ def inspect_manifests(
         candidate.relative_to(root).as_posix()
         for candidate in source.rglob(pattern="hackerrank-question.yml")
     }
+    if guides is not None:
+        question_references.update(
+            candidate.relative_to(root).as_posix()
+            for candidate in guides.rglob(pattern="hackerrank-question.yml")
+        )
     for candidate in sorted(
         source.rglob(pattern="hackerrank-interview-template*.yml")
     ):
