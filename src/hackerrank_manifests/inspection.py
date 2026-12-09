@@ -13,6 +13,7 @@ from hackerrank_manifests.guidelines import (
 )
 from hackerrank_manifests.manifests import (
     ExistingQuestion,
+    GuidelineReference,
     QuestionManifest,
     TemplateManifest,
     inside,
@@ -41,20 +42,26 @@ class ManifestIndex(BaseModel):
     ) -> list[QuestionIdentity | ResolvedView | ExistingQuestion]:
         """Resolve ordered references, including external IDs and guide variants."""
         entries: list[QuestionIdentity | ResolvedView | ExistingQuestion] = []
-        seen: set[str] = set()
+        seen_projects: set[str] = set()
+        seen_variants: set[tuple[str, str]] = set()
         for reference in self.templates[template].questions:
             if isinstance(reference, ExistingQuestion):
                 entries.append(reference)
-                continue
-            if reference in seen:
-                continue
-            seen.add(reference)
-            if reference in self.guidelines:
-                guide = self.guidelines[reference]
-                entries.extend(guide.questions)
-                entries.extend(guide.previews)
-            else:
-                entries.append(self.questions[reference])
+            elif isinstance(reference, GuidelineReference):
+                guide = self.guidelines[reference.guideline]
+                for view in reference.select(
+                    variants={
+                        view.language: view
+                        for view in [*guide.questions, *guide.previews]
+                    }
+                ):
+                    key = (reference.guideline, view.language)
+                    if key not in seen_variants:
+                        seen_variants.add(key)
+                        entries.append(view)
+            elif reference.project not in seen_projects:
+                seen_projects.add(reference.project)
+                entries.append(self.questions[reference.project])
         return entries
 
 

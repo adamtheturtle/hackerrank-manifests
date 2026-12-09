@@ -93,6 +93,34 @@ class ExistingQuestion(BaseModel):
     question_id: RemoteID
 
 
+class ProjectReference(BaseModel):
+    """Include one question from its manifest."""
+
+    model_config = ConfigDict(extra="forbid")
+    project: Nonempty
+
+
+class GuidelineReference(BaseModel):
+    """Include all guideline variants or only the declared languages."""
+
+    model_config = ConfigDict(extra="forbid")
+    guideline: Nonempty
+    languages: Literal["all"] | Annotated[list[Nonempty], Field(min_length=1)]
+
+    def select[Variant](
+        self, *, variants: dict[str, Variant]
+    ) -> list[Variant]:
+        """Select variants in template order."""
+        if self.languages == "all":
+            return list(variants.values())
+        try:
+            return [variants[language] for language in self.languages]
+        except KeyError as error:
+            raise ValueError(
+                f"{self.guideline}: unknown guideline language {error.args[0]!r}"
+            ) from error
+
+
 class TemplateManifest(Declaration):
     """Metadata and ordered question references for one interview template."""
 
@@ -101,7 +129,8 @@ class TemplateManifest(Declaration):
     role_id: Nonempty | None = None
     scorecard_id: int | None = None
     questions: Annotated[
-        list[Nonempty | ExistingQuestion], Field(min_length=1)
+        list[ExistingQuestion | ProjectReference | GuidelineReference],
+        Field(min_length=1),
     ]
     shared_teams: list[SharedTeam] = Field(default_factory=list)
 

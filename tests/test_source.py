@@ -14,8 +14,9 @@ from hackerrank.types import Question, QuestionChanges
 from ruamel.yaml import YAML
 
 from hackerrank_manifests.cli import main
+from hackerrank_manifests.inspection import inspect_manifests
 from hackerrank_manifests.manifests import load_starter
-from hackerrank_manifests.source import Source, load_config
+from hackerrank_manifests.source import PublicationTargets, Source, load_config
 from hackerrank_manifests.sync import Shard
 
 
@@ -28,6 +29,7 @@ def tree(*, tmp_path: Path) -> Path:
             source_directory = "questions"
             guideline_directory = "build/notes"
             language_workspaces = "questions/workspaces.yml"
+            publication = { templates = ["questions/hackerrank-interview-template.yml"] }
         """
         ),
         "prompts/base.md": "Base instructions.\n",
@@ -46,7 +48,12 @@ def tree(*, tmp_path: Path) -> Path:
             "template_id": "91",
             "name": "Discussion",
             "role_id": "role-example",
-            "questions": ["guide-interviewer-guideline.yml"],
+            "questions": [
+                {
+                    "guideline": "guide-interviewer-guideline.yml",
+                    "languages": "all",
+                }
+            ],
         },
         stream=tmp_path / "questions/hackerrank-interview-template.yml",
     )
@@ -154,13 +161,16 @@ def test_validate_source_without_built_notes(*, tree: Path) -> None:
 @pytest.mark.parametrize(
     argnames=("reference", "error"),
     argvalues=[
-        ("questions/missing/hackerrank-question.yml", "missing"),
+        ({"project": "questions/missing/hackerrank-question.yml"}, "missing"),
         (
-            "../outside/hackerrank-question.yml",
+            {"project": "../outside/hackerrank-question.yml"},
             "Expected a repository-relative path",
         ),
         (
-            "guide-interviewer-guideline.yml",
+            {
+                "guideline": "guide-interviewer-guideline.yml",
+                "languages": "all",
+            },
             "Unknown language workspace: general",
         ),
     ],
@@ -168,7 +178,7 @@ def test_validate_source_without_built_notes(*, tree: Path) -> None:
 def test_validate_source_reports_bad_references(
     *,
     tree: Path,
-    reference: str,
+    reference: dict[str, str],
     error: str,
 ) -> None:
     template = tree / "questions/hackerrank-interview-template.yml"
@@ -308,7 +318,11 @@ def test_option_question_can_share_html_within_the_source_tree(
         },
         stream=question,
     )
-    source = Source(root=tree, config=load_config(path=tree / "settings.toml"))
+    settings = load_config(path=tree / "settings.toml")
+    settings.publication = PublicationTargets(
+        standalone_questions=[question.relative_to(tree).as_posix()]
+    )
+    source = Source(root=tree, config=settings)
     with HackerRank(api_key="synthetic") as sdk:
         client = MagicMock(spec=sdk)
     source.publication().publish(client=client, shard=Shard(index=1, count=2))
@@ -615,6 +629,7 @@ def test_standalone_question_publishes_existing_guide_fragment(
             guideline_directory = "build/notes"
             guideline_source_directory = "guides"
             language_workspaces = "questions/workspaces.yml"
+            publication = { standalone_questions = ["questions/hackerrank-question.yml"] }
             """
         ),
         encoding="utf-8",
@@ -641,3 +656,112 @@ def test_standalone_question_publishes_existing_guide_fragment(
     assert update["question_id"] == "702"
     assert update["changes"].internal_notes == notes
     assert update["changes"].name == "Pilot"
+
+
+def test_publication_follows_selected_templates_and_variants(
+    *, tree: Path
+) -> None:
+    yaml = YAML()
+    guide = tree / "guide-interviewer-guideline.yml"
+    data = yaml.load(stream=guide)
+    selected = "questions/selected/hackerrank-question.yml"
+    standalone = "questions/standalone/hackerrank-question.yml"
+    data["questions"] = [
+        {"language": "unused", "name": "Unused", "question_id": "99"},
+        {"language": "general", "project": selected},
+    ]
+    yaml.dump(data=data, stream=guide)
+    for reference, question_id in [
+        (selected, "35"),
+        (standalone, "51"),
+        ("questions/ignored/hackerrank-question.yml", "91"),
+    ]:
+        item = tree / reference
+        item.parent.mkdir()
+        yaml.dump(
+            data={
+                "version": 1,
+                "question_type": "design",
+                "name": item.parent.name,
+                "question_id": question_id,
+                "problem_statement": "Discuss the design.",
+                "recommended_duration": 30,
+            },
+            stream=item,
+        )
+    template = "questions/hackerrank-interview-template.yml"
+    selected_reference = {"guideline": guide.name, "languages": ["general"]}
+    yaml.dump(
+        data={
+            "version": 1,
+            "template_id": "91",
+            "name": "Discussion",
+            "questions": [
+                {"question_id": "13"},
+                selected_reference,
+                selected_reference,
+            ],
+        },
+        stream=tree / template,
+    )
+    ignored_template = (
+        tree / "questions/hackerrank-interview-template-unused.yml"
+    )
+    ignored_template.write_text(data="invalid", encoding="utf-8")
+    settings = load_config(path=tree / "settings.toml")
+    settings.publication.standalone_questions = [standalone]
+    source = Source(root=tree, config=settings)
+    with pytest.raises(ValueError, match=ignored_template.name):
+        source.validate()
+    ignored_template.unlink()
+
+    publication = source.publication()
+    assert list(publication.question_ids) == [
+        tree / selected,
+        tree / standalone,
+    ]
+    (published_template,) = publication.templates
+    assert published_template.path == tree / template
+    assert list(published_template.questions().known_ids) == [13, 35]
+    assert publication.plan().can_shard
+    assert publication.preflight is not None
+    publication.preflight()  # The unused language has no rendered artifact.
+
+    index = inspect_manifests(
+        root=tree, source=tree / "questions", guides=tree
+    )
+    external, linked = index.template_questions(template=template)
+    assert external.question_id == "13"
+    assert linked.question_id == "35"
+    assert "questions/ignored/hackerrank-question.yml" in index.questions
+
+    with HackerRank(api_key="synthetic") as sdk:
+        client = MagicMock(spec=sdk)
+    client.questions.get.return_value = Question(
+        id="35",
+        name="selected",
+        type="design",
+        status="active",
+        recommended_duration=30,
+        problem_statement="Discuss the design.",
+    )
+    source.publish_guidelines(client=client)
+    client.questions.update_metadata.assert_called_once()
+    assert (
+        client.questions.update_metadata.call_args.kwargs["question_id"]
+        == "35"
+    )
+
+
+def test_publication_reports_unknown_explicit_language(*, tree: Path) -> None:
+    template = tree / "questions/hackerrank-interview-template.yml"
+    yaml = YAML()
+    data = yaml.load(stream=template)
+    data["questions"][0]["languages"] = ["unknown"]
+    yaml.dump(data=data, stream=template)
+    source = Source(root=tree, config=load_config(path=tree / "settings.toml"))
+
+    with pytest.raises(
+        ValueError, match="unknown guideline language 'unknown'"
+    ):
+        source.publication()

@@ -11,9 +11,11 @@ from hackerrank.client import HackerRank
 from hackerrank.types import InterviewTemplate, Question, QuestionChanges
 from ruamel.yaml import YAML
 
+from hackerrank_manifests.artifacts import GuidelineArtifacts
 from hackerrank_manifests.cli import main
 from hackerrank_manifests.guidelines import (
     publish_guidelines,
+    resolve_guideline,
     validate_guideline_question_ids,
 )
 from hackerrank_manifests.inspection import inspect_manifests, inspect_prompt
@@ -36,7 +38,12 @@ def tree(*, tmp_path: Path) -> Path:
             "version": 1,
             "template_id": "42",
             "name": "Example template",
-            "questions": ["guides/guide-interviewer-guideline.yml"],
+            "questions": [
+                {
+                    "guideline": "guides/guide-interviewer-guideline.yml",
+                    "languages": "all",
+                }
+            ],
         },
         "guides/guide-interviewer-guideline.yml": {
             "version": 1,
@@ -184,8 +191,13 @@ def test_publish_guidelines_updates_existing_metadata_only(
     publish_guidelines(
         client=client,
         root=tree,
-        mappings=tree / "guides",
-        output=tree / "output",
+        guides={
+            path: resolve_guideline(root=tree, path=path)
+            for path in [tree / "guides/guide-interviewer-guideline.yml"]
+        },
+        artifacts=GuidelineArtifacts(
+            mappings=tree / "guides", output=tree / "output"
+        ),
     )
     client.questions.update_metadata.assert_called_once_with(
         question_id="13",
@@ -253,8 +265,16 @@ def test_publish_guidelines_rejects_duplicate_targets_before_reading_artifacts(
         publish_guidelines(
             client=client,
             root=tree,
-            mappings=tree / "guides",
-            output=tree / "output",
+            guides={
+                path: resolve_guideline(root=tree, path=path)
+                for path in [
+                    tree / "guides/guide-interviewer-guideline.yml",
+                    second,
+                ]
+            },
+            artifacts=GuidelineArtifacts(
+                mappings=tree / "guides", output=tree / "output"
+            ),
         )
     assert not client.mock_calls
 
