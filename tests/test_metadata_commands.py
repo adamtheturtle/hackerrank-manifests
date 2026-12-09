@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
+from click.testing import CliRunner
 from hackerrank.client import HackerRank
 from hackerrank.types import InterviewTemplate, Question, QuestionChanges
 from ruamel.yaml import YAML
@@ -73,11 +74,10 @@ def client() -> MagicMock:
         return MagicMock(spec=sdk)
 
 
-def test_inspect_includes_linked_identity_and_previews(
-    *, tree: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    main(
-        argv=[
+def test_inspect_includes_linked_identity_and_previews(*, tree: Path) -> None:
+    result = CliRunner().invoke(
+        cli=main,
+        args=[
             "inspect",
             "--root",
             str(tree),
@@ -85,16 +85,15 @@ def test_inspect_includes_linked_identity_and_previews(
             "projects",
             "--guides",
             "guides",
-        ]
+        ],
     )
-    result = json.loads(s=capsys.readouterr().out)
+    assert result.exit_code == 0, result.output
+    data = json.loads(s=result.stdout)
     assert (
-        result["templates"]["projects/hackerrank-interview-template.yml"][
-            "name"
-        ]
+        data["templates"]["projects/hackerrank-interview-template.yml"]["name"]
         == "Example template"
     )
-    guide = result["guidelines"]["guides/guide-interviewer-guideline.yml"]
+    guide = data["guidelines"]["guides/guide-interviewer-guideline.yml"]
     assert guide["questions"][0]["question_id"] == "13"
     assert (
         guide["questions"][0]["project"] == "projects/hackerrank-question.yml"
@@ -103,19 +102,21 @@ def test_inspect_includes_linked_identity_and_previews(
 
 
 def test_prompt_uses_selected_variant_and_preserves_fragment_bytes(
-    *, tree: Path, capsys: pytest.CaptureFixture[str]
+    *, tree: Path
 ) -> None:
-    main(
-        argv=[
+    result = CliRunner().invoke(
+        cli=main,
+        args=[
             "prompt",
             "--root",
             str(tree),
             "guides/guide-interviewer-guideline.yml",
             "--language",
             "python",
-        ]
+        ],
     )
-    assert json.loads(s=capsys.readouterr().out) == {
+    assert result.exit_code == 0, result.output
+    assert json.loads(s=result.stdout) == {
         "baseline": "Base.\n",
         "prompt": "Base.\n\nUse examples.\r\n",
         "project": "projects/hackerrank-question.yml",
@@ -274,7 +275,6 @@ def test_publish_guidelines_rejects_duplicate_targets_before_reading_artifacts(
 def test_inspect_rejects_empty_or_ambiguous_mappings(
     *,
     tree: Path,
-    capsys: pytest.CaptureFixture[str],
     previews: list[dict[str, str]],
     error: str,
 ) -> None:
@@ -288,20 +288,20 @@ def test_inspect_rejects_empty_or_ambiguous_mappings(
         data=data,
         stream=tree / "guides/guide-interviewer-guideline.yml",
     )
-    with pytest.raises(SystemExit) as failure:
-        main(
-            argv=[
-                "inspect",
-                "--root",
-                str(tree),
-                "--source-directory",
-                "projects",
-                "--guides",
-                "guides",
-            ]
-        )
-    assert failure.value.code == 1
-    assert error in capsys.readouterr().err
+    result = CliRunner().invoke(
+        cli=main,
+        args=[
+            "inspect",
+            "--root",
+            str(tree),
+            "--source-directory",
+            "projects",
+            "--guides",
+            "guides",
+        ],
+    )
+    assert result.exit_code == 1
+    assert error in result.stderr
 
 
 @pytest.mark.parametrize(argnames="delete_templates", argvalues=[False, True])

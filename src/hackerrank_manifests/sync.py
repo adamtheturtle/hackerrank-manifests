@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from argparse import ArgumentParser
 from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field, replace
@@ -10,6 +9,7 @@ from functools import partial
 from pathlib import Path
 from typing import Protocol
 
+import click
 from hackerrank.client import HackerRank
 from hackerrank.types import Question, QuestionChanges, QuestionType
 
@@ -562,39 +562,51 @@ def run_publication_cli(
     client_factory: Callable[[], AbstractContextManager[HackerRank]],
 ) -> None:
     """Expose serial publishing and shard orchestration to repository adapters."""
-    parser = ArgumentParser()
-    parser.add_argument("--create-missing", action="store_true")
-    modes = parser.add_mutually_exclusive_group()
-    modes.add_argument("--check-sharding", action="store_true")
-    modes.add_argument(
-        "--question-shard", nargs=2, metavar=("INDEX", "COUNT"), type=int
-    )
-    modes.add_argument("--templates-only", action="store_true")
-    args = parser.parse_args()
-    shard = None
-    if args.question_shard is not None:
-        index, count = args.question_shard
-        try:
-            shard = Shard(index=index, count=count)
-        except ValueError as error:
-            parser.error(message=str(error))
-    publication = load()
-    if args.check_sharding:
-        print(str(publication.can_shard).lower())
-        return
-    if (
-        shard is not None or args.templates_only
-    ) and not publication.can_shard:
-        parser.error(
-            message="Sharded publishing requires recorded IDs and resolved references"
-        )
-    with client_factory() as client:
-        publication.publish(
-            client=client,
-            create_missing=args.create_missing,
-            shard=shard,
-            templates_only=args.templates_only,
-        )
+
+    @click.command(context_settings={"help_option_names": ["-h", "--help"]})
+    @click.option("--create-missing", is_flag=True)
+    @click.option("--check-sharding", is_flag=True)
+    @click.option("--question-shard", nargs=2, metavar="INDEX COUNT", type=int)
+    @click.option("--templates-only", is_flag=True)
+    def publish(
+        *,
+        create_missing: bool,
+        check_sharding: bool,
+        question_shard: tuple[int, int] | None,
+        templates_only: bool,
+    ) -> None:
+        """Publish questions and templates."""
+        if (
+            sum((check_sharding, question_shard is not None, templates_only))
+            > 1
+        ):
+            raise click.UsageError(
+                message="--check-sharding, --question-shard, and --templates-only are mutually exclusive."
+            )
+        shard = None
+        if question_shard is not None:
+            index, count = question_shard
+            try:
+                shard = Shard(index=index, count=count)
+            except ValueError as error:
+                raise click.UsageError(message=str(error)) from error
+        publication = load()
+        if check_sharding:
+            click.echo(message=str(publication.can_shard).lower())
+            return
+        if (shard is not None or templates_only) and not publication.can_shard:
+            raise click.UsageError(
+                message="Sharded publishing requires recorded IDs and resolved references"
+            )
+        with client_factory() as client:
+            publication.publish(
+                client=client,
+                create_missing=create_missing,
+                shard=shard,
+                templates_only=templates_only,
+            )
+
+    publish()
 
 
 @dataclass(frozen=True, kw_only=True)
