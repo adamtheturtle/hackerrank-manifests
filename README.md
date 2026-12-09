@@ -1,0 +1,220 @@
+# HackerRank Manifests
+
+Publish questions, starter projects, private interviewer notes, and ordered
+interview templates to your HackerRank for Work account from versioned YAML.
+
+Install the wheel from the
+[GitHub release](https://github.com/adamtheturtle/hackerrank-manifests/releases/latest)
+with `uv tool install <wheel-url>` or `pip install <wheel-url>`.
+Run against a directory containing declarations:
+
+    hackerrank-manifests validate ./interviews
+    hackerrank-manifests sync ./interviews
+
+Validation runs offline and checks starter files, note files, prompts, and
+template references. Sync reads the token from `HACKERRANK_API_TOKEN`.
+It updates records whose IDs are present. Pass `--create-missing` to create
+missing records or adopt an unambiguous exact-name match, and review and
+commit the IDs written into the YAML. Run bootstrap serially for each account.
+Use `--adopt-by-name` to allow exact name matches explicitly or
+`--no-adopt-by-name` to use only recorded IDs and newly created records.
+Both options apply to projects, generated variants, and templates.
+Templates publish after questions succeed. No remote records are deleted.
+
+A directory can contain a `hackerrank-question.yml` and its starter files:
+
+```yaml
+version: 1
+question_type: fullstack
+name: Greeting service
+problem_statement: Implement the greeting endpoint.
+recommended_duration: 30
+environment_name: Python
+archive_files:
+  - app.py
+configuration:
+  has_webserver: true
+  menu:
+    run: python app.py
+```
+
+Use the environment name displayed in your account for creation. Existing
+projects keep their environment. The optional `question_id` is a quoted
+numeric ID. Use `problem_statement_format: markdown` for CommonMark,
+`internal_notes_file` for pre-rendered private notes, and
+`system_prompt_files` for optional prompt fragments. Paths for notes and
+prompts are relative to the repository. Alternatively, use `problem_statement_file` to
+read the statement from a file in the question directory. Design questions
+with a statement file also read their optional notes from the question
+directory. Archive paths are relative to the
+question manifest and list the exact files candidates receive. To reuse a
+starter, set `archive_files_from` to the repository-relative path of a
+question manifest that declares `archive_files` directly. This reuses its
+file list and the directory those files come from. The consuming manifest
+supplies the question settings and any generated native configuration.
+For `archive` and `validate-project`, pass `--root` if running from
+outside the repository root.
+
+Use an
+existing native `hackerrank.yml` in the archive or set `has_webserver`
+to generate one from the declared menu, scoring, and default files.
+
+A `hackerrank-interview-template.yml` lists question manifest paths
+relative to the repository root or quoted IDs of independently managed
+questions, in interview order:
+
+```yaml
+version: 1
+name: Backend interview
+questions:
+  - greeting/hackerrank-question.yml
+  - question_id: "123456"
+```
+
+Optional template fields include `template_id`, `role_id`,
+`scorecard_id`, and `shared_teams`. Each sharing entry takes a
+`name` and a `role` of `viewer` or `editor`.
+
+Python applications can use `hackerrank_manifests.repository.Repository` and
+pass their own `hackerrank.client.HackerRank` instance to `publish()`.
+For a custom manifest format, use the prepared question and template
+operations in `hackerrank_manifests.publishing` directly.
+
+## Configured source trees
+
+Use `hackerrank-manifests sync --config publishing.toml` with a TOML file
+containing these repository-relative paths:
+
+```toml
+source_directory = "questions"
+guideline_directory = "build/notes"
+language_workspaces = "questions/workspaces.yml"
+```
+
+Set `project_upload_timeout_seconds` to override the SDK timeout for
+uploading project ZIP files.
+
+Templates can refer to a `*-interviewer-guideline.yml` mapping with
+`question_type`, `questions` with recorded IDs, and `previews` resolved
+by name. Link a project using `language` and `project` in a question
+entry. The generated HTML lives at `<mapping-stem>/<language>.html`
+under the guideline directory, with the `-interviewer-guideline` suffix
+removed.
+
+A standalone question can reuse generated interviewer notes through
+`internal_notes_from`. The mapping path is relative to the repository
+and the language selects its HTML fragment.
+
+```yaml
+internal_notes_from:
+  mapping: guides/example-interviewer-guideline.yml
+  language: python
+```
+
+This supplies just the notes for the standalone question. Build the
+guideline artifacts before publishing. The reference can be validated
+before the artifacts are built.
+
+A workspace supplies a starter manifest and a code-editor language.
+Set `problem_statement` on each variant that needs to be created without a
+project starter. A variant with a project starter can use the statement in
+that starter's manifest.
+List `system_prompt_files` on each question or variant that needs a system
+prompt. Paths are relative to the repository and fragments are read in the
+order declared.
+
+Run `sync --config publishing.toml --plan` for a JSON report of missing
+question and template IDs, unresolved template references, and projects
+outside the question phase. Planning only reads declarations and works before
+building HTML or setting a token.
+
+Set `guideline_source_directory` to preserve source subdirectories in the
+expected HTML paths. Set `guideline_index` to the Sphinx
+`interviewer-guidelines/index.json` to require those paths in the export
+inventory. The publisher checks the required fragments before any writes.
+Standalone `publish-guidelines` accepts the same inventory via `--index`.
+
+Run `sync --config publishing.toml --check-sharding` to print the
+sharding decision without credentials or generated HTML. Run
+`--question-shard INDEX COUNT` in parallel, then `--templates-only`.
+Use serial `--create-missing` when question or template identities need
+to be recorded.
+
+Run `validate --config publishing.toml` to check the source manifests,
+archives, prompts, template references, and workspace starters offline.
+
+Run `hackerrank-manifests archive <question-manifest>` to write the same
+configured starter ZIP to standard output without credentials.
+
+Run `hackerrank-manifests validate-project <question-manifest>` to extract
+that archive to a temporary `challenge/` directory and execute its Install and Test
+commands in Bash. On POSIX, use `--ready-command` to also start Run and
+poll a project-specific shell check until it succeeds or 60 seconds pass.
+Use trusted manifests because their menu commands execute locally.
+
+Use `inspect --source-directory questions --guides guides` to read resolved
+question, template, and guideline metadata as JSON. Paths are relative to the
+repository root. The `prompt` command returns the composed prompt, its first
+fragment, and the linked starter path for a question or guideline language.
+
+In Python, call `hackerrank_manifests.inspection.inspect_manifests()`
+with the repository root and absolute source and guide paths. It returns
+a typed `ManifestIndex` with `template_questions()` for expanding template
+references in order. Use `inspection.inspect_prompt()` for the selected prompt
+and `hackerrank_manifests.manifests.load_starter()` for project settings and
+archive bytes. These functions run without account credentials or generated HTML.
+
+Pass the resolved mappings you plan to use together to
+`hackerrank_manifests.guidelines.validate_guideline_question_ids()` to check
+for duplicate question IDs before rendering or publishing. The validator
+ignores previews and questions awaiting an ID.
+
+Run `publish-guidelines --guides guides --output build/notes` to update the
+metadata and notes of existing questions from generated HTML. Use
+`orphans --source-directory questions` to report active account records
+whose name matches a declaration and whose ID differs from the recorded ID.
+Pass `--delete-templates` only after confirming the reported templates are
+unused. Both commands use `HACKERRANK_API_TOKEN`.
+
+## Custom publishing workflows
+
+Python integrations that generate question content can build a
+`hackerrank_manifests.sync.Publication` from local question paths and a
+sequence of `TemplatePublication` objects. Provide the question preparation
+callback and any `QuestionVariant` callbacks. The publication checks which
+references have IDs, assigns updates to shards, and keeps template writes
+in a separate phase. Use `run_publication_cli()` to expose serial publishing,
+`--check-sharding`, `--question-shard INDEX COUNT`, and
+`--templates-only`. Build custom content before running a publishing phase
+that needs it.
+
+## GitHub Actions
+
+Use the reusable workflow to validate on pull requests and publish on pushes
+to your default branch. Configure `HACKERRANK_API_TOKEN` as a repository
+secret. Use local bootstrap to record IDs before enabling automated
+publication.
+
+```yaml
+name: Interview manifests
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  manifests:
+    uses: adamtheturtle/hackerrank-manifests/.github/workflows/manifests.yml@2026.12.6
+    with:
+      directory: interviews
+      publish: ${{ github.event_name == 'push' }}
+    secrets:
+      HACKERRANK_API_TOKEN: ${{ secrets.HACKERRANK_API_TOKEN }}
+```
+
+Development:
+
+    uv sync --locked
+    uv run --locked pytest
+    uv run --locked prek run --all-files
