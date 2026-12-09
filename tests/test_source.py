@@ -8,6 +8,7 @@ from unittest.mock import MagicMock
 from zipfile import ZipFile
 
 import pytest
+from click.testing import CliRunner
 from hackerrank.client import HackerRank
 from hackerrank.types import Question, QuestionChanges
 from ruamel.yaml import YAML
@@ -70,12 +71,8 @@ def tree(*, tmp_path: Path) -> Path:
     argnames=("recorded_template_id", "expected"),
     argvalues=[(True, "true"), (False, "false")],
 )
-def test_check_sharding_without_built_notes(
-    *,
-    tree: Path,
-    capsys: pytest.CaptureFixture[str],
-    recorded_template_id: bool,
-    expected: str,
+def test_check_sharding_without_built_notes_or_credentials(
+    *, tree: Path, recorded_template_id: bool, expected: str
 ) -> None:
     if not recorded_template_id:
         template = tree / "questions/hackerrank-interview-template.yml"
@@ -84,37 +81,40 @@ def test_check_sharding_without_built_notes(
         del data["template_id"]
         yaml.dump(data=data, stream=template)
     (tree / "build/notes/guide/general.html").unlink()
-    main(
-        argv=[
+    result = CliRunner().invoke(
+        cli=main,
+        args=[
             "sync",
             str(tree),
             "--config",
             str(tree / "settings.toml"),
             "--check-sharding",
-        ]
+        ],
+        env={"HACKERRANK_API_TOKEN": None},
     )
-    assert capsys.readouterr().out == f"{expected}\n"
+    assert result.exit_code == 0, result.output
+    assert result.stdout == f"{expected}\n"
 
 
-def test_publish_plan_explains_missing_template_id(
-    *, tree: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_publish_plan_explains_missing_template_id(*, tree: Path) -> None:
     template = tree / "questions/hackerrank-interview-template.yml"
     yaml = YAML()
     data = yaml.load(stream=template)
     del data["template_id"]
     yaml.dump(data=data, stream=template)
     (tree / "build/notes/guide/general.html").unlink()
-    main(
-        argv=[
+    result = CliRunner().invoke(
+        cli=main,
+        args=[
             "sync",
             str(tree),
             "--config",
             str(tree / "settings.toml"),
             "--plan",
-        ]
+        ],
     )
-    assert json.loads(s=capsys.readouterr().out) == {
+    assert result.exit_code == 0, result.output
+    assert json.loads(s=result.stdout) == {
         "can_shard": False,
         "missing_question_ids": [],
         "missing_template_ids": [str(template)],
@@ -141,14 +141,14 @@ def test_publish_plan_names_unprovisioned_variants(*, tree: Path) -> None:
     assert variant.name == "Discussion"
 
 
-def test_validate_source_without_built_notes(
-    *, tree: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_validate_source_without_built_notes(*, tree: Path) -> None:
     (tree / "build/notes/guide/general.html").unlink()
-    main(argv=["validate", str(tree), "--config", str(tree / "settings.toml")])
-    assert (
-        "Validated HackerRank question declarations" in capsys.readouterr().out
+    result = CliRunner().invoke(
+        cli=main,
+        args=["validate", str(tree), "--config", str(tree / "settings.toml")],
     )
+    assert result.exit_code == 0, result.output
+    assert "Validated HackerRank question declarations" in result.stdout
 
 
 @pytest.mark.parametrize(
@@ -170,7 +170,6 @@ def test_validate_source_reports_bad_references(
     tree: Path,
     reference: str,
     error: str,
-    capsys: pytest.CaptureFixture[str],
 ) -> None:
     template = tree / "questions/hackerrank-interview-template.yml"
     yaml = YAML()
@@ -186,21 +185,21 @@ def test_validate_source_reports_bad_references(
         data={"version": 1, "languages": {}},
         stream=tree / "questions/workspaces.yml",
     )
-    with pytest.raises(SystemExit) as failure:
-        main(
-            argv=[
-                "validate",
-                str(tree),
-                "--config",
-                str(tree / "settings.toml"),
-            ]
-        )
-    assert failure.value.code == 1
-    assert error in capsys.readouterr().err
+    result = CliRunner().invoke(
+        cli=main,
+        args=[
+            "validate",
+            str(tree),
+            "--config",
+            str(tree / "settings.toml"),
+        ],
+    )
+    assert result.exit_code == 1
+    assert error in result.stderr
 
 
 def test_validate_source_reports_invalid_question_assets(
-    *, tree: Path, capsys: pytest.CaptureFixture[str]
+    *, tree: Path
 ) -> None:
     design = tree / "questions/design"
     design.mkdir()
@@ -227,17 +226,17 @@ def test_validate_source_reports_invalid_question_assets(
         },
         stream=project / "hackerrank-question.yml",
     )
-    with pytest.raises(SystemExit) as failure:
-        main(
-            argv=[
-                "validate",
-                str(tree),
-                "--config",
-                str(tree / "settings.toml"),
-            ]
-        )
-    assert failure.value.code == 1
-    errors = capsys.readouterr().err
+    result = CliRunner().invoke(
+        cli=main,
+        args=[
+            "validate",
+            str(tree),
+            "--config",
+            str(tree / "settings.toml"),
+        ],
+    )
+    assert result.exit_code == 1
+    errors = result.stderr
     assert "missing.html" in errors
     assert "missing.py" in errors
 
@@ -474,7 +473,7 @@ def test_missing_guideline_artifacts_prevent_remote_writes(
 
 
 def test_reuse_starter_files_with_independent_configuration(
-    *, tree: Path, capsys: pytest.CaptureFixture[str]
+    *, tree: Path
 ) -> None:
     shared = tree / "questions/shared"
     shared.mkdir()
@@ -512,15 +511,17 @@ def test_reuse_starter_files_with_independent_configuration(
         },
         stream=manifest,
     )
-    main(
-        argv=[
+    result = CliRunner().invoke(
+        cli=main,
+        args=[
             "validate",
             str(tree),
             "--config",
             str(tree / "settings.toml"),
-        ]
+        ],
     )
-    assert not capsys.readouterr().err
+    assert result.exit_code == 0, result.output
+    assert not result.stderr
     starter = load_starter(manifest=manifest, root=tree)
     assert starter.archive is not None
     assert starter.archive.filename == "pilot.zip"

@@ -3,14 +3,12 @@
 import json
 import os
 import subprocess
-import sys
-from argparse import ArgumentParser, BooleanOptionalAction
-from collections.abc import Sequence
 from contextlib import ExitStack
 from dataclasses import asdict
 from pathlib import Path
-from typing import NoReturn
+from typing import override
 
+import click
 from hackerrank.client import HackerRank
 from hackerrank.exceptions import HackerRankError
 from hackerrank.transports import HTTPX2Transport
@@ -25,271 +23,279 @@ from hackerrank_manifests.source import Source, load_config
 from hackerrank_manifests.sync import Shard
 
 
-def _api_token(*, parser: ArgumentParser) -> str:
+def _api_token() -> str:
     token = os.environ.get(key="HACKERRANK_API_TOKEN", default="").strip()
     if not token:
-        parser.error(message="Set HACKERRANK_API_TOKEN to access the account.")
+        raise click.UsageError(
+            message="Set HACKERRANK_API_TOKEN to access the account."
+        )
     return token
 
 
-def _exit_with_error(
-    *, parser: ArgumentParser, error: Exception, message: str
-) -> NoReturn:
+def _command_error(*, error: Exception, message: str) -> click.ClickException:
     notes = error.__notes__ if hasattr(error, "__notes__") else ()
-    parser.exit(status=1, message="\n".join((message, *notes)) + "\n")
+    return click.ClickException(message="\n".join((message, *notes)))
 
 
-def main(*, argv: Sequence[str] | None = None) -> None:
-    """Run an offline validation or publish to the account in the environment."""
-    parser = ArgumentParser(description=__doc__)
-    commands = parser.add_subparsers(dest="command", required=True)
-    validate = commands.add_parser(
-        name="validate", help="Validate YAML and local files"
-    )
-    sync = commands.add_parser(name="sync", help="Publish declared content")
-    for command in (validate, sync):
-        command.add_argument("root", nargs="?", type=Path, default=Path.cwd())
-        command.add_argument(
-            "--config", type=Path, help="Settings for a generated source tree"
-        )
-    sync.add_argument(
-        "--create-missing",
-        action="store_true",
-        help="Create missing records and write IDs to YAML",
-    )
-    sync.add_argument(
-        "--adopt-by-name",
-        action=BooleanOptionalAction,
-        help="Allow or disable adopting existing records by exact name",
-    )
-    modes = sync.add_mutually_exclusive_group()
-    modes.add_argument("--check-sharding", action="store_true")
-    modes.add_argument(
-        "--plan",
-        action="store_true",
-        help="Write local publication readiness as JSON",
-    )
-    modes.add_argument(
-        "--question-shard", nargs=2, metavar=("INDEX", "COUNT"), type=int
-    )
-    modes.add_argument("--templates-only", action="store_true")
-    archive = commands.add_parser(
-        name="archive",
-        help="Write one configured starter ZIP to standard output",
-    )
-    archive.add_argument("manifest", type=Path)
-    project = commands.add_parser(
-        name="validate-project",
-        help="Run the menu commands from a starter archive",
-    )
-    project.add_argument("manifest", type=Path)
-    for command in (archive, project):
-        command.add_argument("--root", type=Path, default=Path.cwd())
-    project.add_argument(
-        "--ready-command",
-        help="Shell command whose success confirms the Run command is ready",
-    )
-    inspect = commands.add_parser(
-        name="inspect", help="Write resolved manifest metadata as JSON"
-    )
-    orphans = commands.add_parser(
-        name="orphans",
-        help="Report account records replaced in local manifests",
-    )
-    guidelines = commands.add_parser(
-        name="publish-guidelines",
-        help="Update existing questions from generated guidelines",
-    )
-    prompt = commands.add_parser(
-        name="prompt", help="Write a manifest's resolved prompts as JSON"
-    )
-    for command in (inspect, orphans, guidelines, prompt):
-        command.add_argument("--root", type=Path, default=Path.cwd())
-    for command in (inspect, orphans):
-        command.add_argument("--source-directory", default=".")
-    inspect.add_argument("--guides")
-    orphans.add_argument("--delete-templates", action="store_true")
-    guidelines.add_argument("--guides", required=True)
-    guidelines.add_argument("--output", required=True, type=Path)
-    guidelines.add_argument(
-        "--index", type=Path, help="Sphinx export inventory"
-    )
-    prompt.add_argument("manifest")
-    prompt.add_argument("--language")
-    arguments = parser.parse_args(args=argv)
-    try:
-        if arguments.command == "inspect":
-            root = arguments.root.resolve(strict=True)
-            index = inspect_manifests(
-                root=root,
-                source=inside(root=root, reference=arguments.source_directory),
-                guides=inside(root=root, reference=arguments.guides)
-                if arguments.guides
-                else None,
-            )
-            print(index.model_dump_json())
-            return
-        if arguments.command == "prompt":
-            print(
-                inspect_prompt(
-                    root=arguments.root.resolve(strict=True),
-                    manifest=arguments.manifest,
-                    language=arguments.language,
-                ).model_dump_json()
-            )
-            return
-        if arguments.command == "orphans":
-            root = arguments.root.resolve(strict=True)
-            with HackerRank(
-                api_key=_api_token(parser=parser), retries=3
-            ) as client:
-                report_orphans(
-                    client=client,
-                    root=root,
-                    source=inside(
-                        root=root, reference=arguments.source_directory
-                    ),
-                    delete_templates=arguments.delete_templates,
-                )
-            return
-        if arguments.command == "publish-guidelines":
-            root = arguments.root.resolve(strict=True)
-            with (
-                HTTPX2Transport() as transport,
-                HackerRank(
-                    api_key=_api_token(parser=parser),
-                    transport=transport,
-                    retries=2,
-                ) as client,
-            ):
-                publish_guidelines(
-                    client=client,
-                    root=root,
-                    mappings=inside(root=root, reference=arguments.guides),
-                    output=arguments.output.resolve(),
-                    index=arguments.index,
-                )
-            return
-        if arguments.command == "archive":
-            path = arguments.manifest
-            project = load_starter(manifest=path, root=arguments.root)
-            if project.archive is None:
-                raise ValueError(f"{path}: no starter archive is declared")
-            sys.stdout.buffer.write(project.archive.content)
-            return
-        if arguments.command == "validate-project":
-            validate_project(
-                path=arguments.manifest,
-                ready_command=arguments.ready_command,
-                root=arguments.root,
-            )
-            return
+class _ManifestGroup(click.Group):
+    """Report manifest and publication errors consistently across commands."""
 
-        config = (
-            load_config(path=arguments.config)
-            if arguments.config is not None
-            else None
+    @override
+    def invoke(self, ctx: click.Context) -> object:
+        """Run the selected command and report operational failures."""
+        try:
+            return super().invoke(ctx)
+        except subprocess.CalledProcessError as error:
+            raise _command_error(
+                error=error,
+                message=f"HackerRank menu command failed with status {error.returncode}.",
+            ) from error
+        except HackerRankError as error:
+            raise _command_error(
+                error=error,
+                message=f"HackerRank request failed (HTTP {error.status_code}).",
+            ) from error
+        except (OSError, ValueError, KeyError) as error:
+            raise _command_error(error=error, message=str(error)) from error
+
+
+@click.group(
+    cls=_ManifestGroup,
+    context_settings={"help_option_names": ["-h", "--help"]},
+)
+def main() -> None:
+    """Validate and publish a repository."""
+
+
+@main.command()
+@click.argument("root", type=click.Path(path_type=Path), default=Path.cwd)
+@click.option(
+    "--config",
+    type=click.Path(path_type=Path),
+    help="Settings for a generated source tree",
+)
+def validate(*, root: Path, config: Path | None) -> None:
+    """Validate YAML and local files."""
+    if config is None:
+        repository = Repository.load(root=root)
+        click.echo(
+            message=f"Validated {len(repository.questions)} questions and {len(repository.templates)} templates."
         )
-        if arguments.command == "validate":
-            if config is None:
-                repository = Repository.load(root=arguments.root)
-                print(
-                    f"Validated {len(repository.questions)} questions and {len(repository.templates)} templates."
-                )
-            else:
-                Source(root=arguments.root, config=config).validate()
-                print(
-                    "Validated HackerRank question declarations and template references"
-                )
-            return
-        publication = (
-            Source(
-                root=arguments.root,
-                config=config,
-                adopt_by_name=arguments.adopt_by_name,
-            ).publication()
-            if config is not None
-            else None
+    else:
+        Source(root=root, config=load_config(path=config)).validate()
+        click.echo(
+            message="Validated HackerRank question declarations and template references"
         )
-        shard = (
-            Shard(
-                index=arguments.question_shard[0],
-                count=arguments.question_shard[1],
-            )
-            if arguments.question_shard is not None
-            else None
+
+
+@main.command()
+@click.argument("root", type=click.Path(path_type=Path), default=Path.cwd)
+@click.option(
+    "--config",
+    type=click.Path(path_type=Path),
+    help="Settings for a generated source tree",
+)
+@click.option(
+    "--create-missing",
+    is_flag=True,
+    help="Create missing records and write IDs to YAML",
+)
+@click.option(
+    "--adopt-by-name/--no-adopt-by-name",
+    default=None,
+    help="Allow or disable adopting existing records by exact name",
+)
+@click.option("--check-sharding", is_flag=True)
+@click.option(
+    "--plan", is_flag=True, help="Write local publication readiness as JSON"
+)
+@click.option("--question-shard", nargs=2, metavar="INDEX COUNT", type=int)
+@click.option("--templates-only", is_flag=True)
+def sync(
+    *,
+    root: Path,
+    config: Path | None,
+    create_missing: bool,
+    adopt_by_name: bool | None,
+    check_sharding: bool,
+    plan: bool,
+    question_shard: tuple[int, int] | None,
+    templates_only: bool,
+) -> None:
+    """Publish declared content."""
+    if (
+        sum((check_sharding, plan, question_shard is not None, templates_only))
+        > 1
+    ):
+        raise click.UsageError(
+            message="--check-sharding, --plan, --question-shard, and --templates-only are mutually exclusive."
         )
-        if (
-            arguments.check_sharding
-            or arguments.plan
-            or arguments.templates_only
-            or shard is not None
-        ) and publication is None:
-            parser.error(
-                message="Publication planning and sharding require --config"
-            )
-        if arguments.plan and publication is not None:
-            plan = publication.plan()
-            print(
-                json.dumps(
-                    obj={"can_shard": plan.can_shard, **asdict(obj=plan)},
+    settings = load_config(path=config) if config is not None else None
+    publication = (
+        Source(
+            root=root, config=settings, adopt_by_name=adopt_by_name
+        ).publication()
+        if settings is not None
+        else None
+    )
+    shard = (
+        Shard(index=question_shard[0], count=question_shard[1])
+        if question_shard is not None
+        else None
+    )
+    if publication is None and (
+        check_sharding or plan or templates_only or shard is not None
+    ):
+        raise click.UsageError(
+            message="Publication planning and sharding require --config"
+        )
+    if publication is not None:
+        if plan:
+            readiness = publication.plan()
+            click.echo(
+                message=json.dumps(
+                    obj={
+                        "can_shard": readiness.can_shard,
+                        **asdict(obj=readiness),
+                    },
                     default=str,
                 )
             )
             return
-        if arguments.check_sharding and publication is not None:
-            print(str(publication.can_shard).lower())
+        if check_sharding:
+            click.echo(message=str(publication.can_shard).lower())
             return
-        if (
-            (shard is not None or arguments.templates_only)
-            and publication is not None
-            and not publication.can_shard
-        ):
-            parser.error(
+        if (shard is not None or templates_only) and not publication.can_shard:
+            raise click.UsageError(
                 message="Sharded publishing requires recorded IDs and resolved references"
             )
-        token = _api_token(parser=parser)
-        with ExitStack() as stack:
-            transport = None
-            if (
-                config is not None
-                and config.project_upload_timeout_seconds is not None
-            ):
-                transport = stack.enter_context(
-                    cm=HTTPX2Transport(
-                        project_upload_timeout=config.project_upload_timeout_seconds
-                    )
+    token = _api_token()
+    with ExitStack() as stack:
+        transport = None
+        if (
+            settings is not None
+            and settings.project_upload_timeout_seconds is not None
+        ):
+            transport = stack.enter_context(
+                cm=HTTPX2Transport(
+                    project_upload_timeout=settings.project_upload_timeout_seconds
                 )
-            client = stack.enter_context(
-                cm=HackerRank(api_key=token, retries=3, transport=transport)
             )
-            if publication is None:
-                Repository.load(root=arguments.root).publish(
-                    client=client,
-                    create_missing=arguments.create_missing,
-                    adopt_by_name=arguments.adopt_by_name is not False,
-                )
-            else:
-                publication.publish(
-                    client=client,
-                    create_missing=arguments.create_missing,
-                    shard=shard,
-                    templates_only=arguments.templates_only,
-                )
-    except subprocess.CalledProcessError as error:
-        _exit_with_error(
-            parser=parser,
-            error=error,
-            message=f"HackerRank menu command failed with status {error.returncode}.",
+        client = stack.enter_context(
+            cm=HackerRank(api_key=token, retries=3, transport=transport)
         )
-    except HackerRankError as error:
-        _exit_with_error(
-            parser=parser,
-            error=error,
-            message=f"HackerRank request failed (HTTP {error.status_code}).",
+        if publication is None:
+            Repository.load(root=root).publish(
+                client=client,
+                create_missing=create_missing,
+                adopt_by_name=adopt_by_name is not False,
+            )
+        else:
+            publication.publish(
+                client=client,
+                create_missing=create_missing,
+                shard=shard,
+                templates_only=templates_only,
+            )
+
+
+@main.command()
+@click.argument("manifest", type=click.Path(path_type=Path))
+@click.option("--root", type=click.Path(path_type=Path), default=Path.cwd)
+def archive(*, manifest: Path, root: Path) -> None:
+    """Write one configured starter ZIP to standard output."""
+    project = load_starter(manifest=manifest, root=root)
+    if project.archive is None:
+        raise ValueError(f"{manifest}: no starter archive is declared")
+    click.echo(message=project.archive.content, nl=False)
+
+
+@main.command(name="validate-project")
+@click.argument("manifest", type=click.Path(path_type=Path))
+@click.option("--root", type=click.Path(path_type=Path), default=Path.cwd)
+@click.option(
+    "--ready-command",
+    help="Shell command whose success confirms the Run command is ready",
+)
+def validate_project_command(
+    *, manifest: Path, root: Path, ready_command: str | None
+) -> None:
+    """Run the menu commands from a starter archive."""
+    validate_project(path=manifest, ready_command=ready_command, root=root)
+
+
+@main.command(name="inspect")
+@click.option("--root", type=click.Path(path_type=Path), default=Path.cwd)
+@click.option("--source-directory", default=".")
+@click.option("--guides")
+def inspect_command(
+    *, root: Path, source_directory: str, guides: str | None
+) -> None:
+    """Write resolved manifest metadata as JSON."""
+    root = root.resolve(strict=True)
+    index = inspect_manifests(
+        root=root,
+        source=inside(root=root, reference=source_directory),
+        guides=inside(root=root, reference=guides) if guides else None,
+    )
+    click.echo(message=index.model_dump_json())
+
+
+@main.command()
+@click.option("--root", type=click.Path(path_type=Path), default=Path.cwd)
+@click.option("--source-directory", default=".")
+@click.option("--delete-templates", is_flag=True)
+def orphans(
+    *, root: Path, source_directory: str, delete_templates: bool
+) -> None:
+    """Report account records replaced in local manifests."""
+    root = root.resolve(strict=True)
+    with HackerRank(api_key=_api_token(), retries=3) as client:
+        report_orphans(
+            client=client,
+            root=root,
+            source=inside(root=root, reference=source_directory),
+            delete_templates=delete_templates,
         )
-    except (OSError, ValueError, KeyError) as error:
-        _exit_with_error(parser=parser, error=error, message=str(error))
+
+
+@main.command(name="publish-guidelines")
+@click.option("--root", type=click.Path(path_type=Path), default=Path.cwd)
+@click.option("--guides", required=True)
+@click.option("--output", required=True, type=click.Path(path_type=Path))
+@click.option(
+    "--index", type=click.Path(path_type=Path), help="Sphinx export inventory"
+)
+def publish_guidelines_command(
+    *, root: Path, guides: str, output: Path, index: Path | None
+) -> None:
+    """Update existing questions from generated guidelines."""
+    root = root.resolve(strict=True)
+    with (
+        HTTPX2Transport() as transport,
+        HackerRank(
+            api_key=_api_token(), transport=transport, retries=2
+        ) as client,
+    ):
+        publish_guidelines(
+            client=client,
+            root=root,
+            mappings=inside(root=root, reference=guides),
+            output=output.resolve(),
+            index=index,
+        )
+
+
+@main.command()
+@click.argument("manifest")
+@click.option("--root", type=click.Path(path_type=Path), default=Path.cwd)
+@click.option("--language")
+def prompt(*, manifest: str, root: Path, language: str | None) -> None:
+    """Write a manifest's resolved prompts as JSON."""
+    selection = inspect_prompt(
+        root=root.resolve(strict=True), manifest=manifest, language=language
+    )
+    click.echo(message=selection.model_dump_json())
 
 
 if __name__ == "__main__":

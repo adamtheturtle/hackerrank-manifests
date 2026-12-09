@@ -7,6 +7,7 @@ from unittest.mock import MagicMock
 from zipfile import ZipFile
 
 import pytest
+from click.testing import CliRunner
 from hackerrank.client import HackerRank
 from hackerrank.exceptions import HackerRankError
 from hackerrank.transports import TransportResponse
@@ -66,28 +67,24 @@ def declaration(*, tmp_path: Path) -> Path:
     return tmp_path
 
 
-def test_validate(
-    *, declaration: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    main(argv=["validate", str(declaration)])
-    assert (
-        capsys.readouterr().out == "Validated 1 questions and 1 templates.\n"
-    )
+def test_validate(*, declaration: Path) -> None:
+    result = CliRunner().invoke(cli=main, args=["validate", str(declaration)])
+    assert result.exit_code == 0, result.output
+    assert result.stdout == "Validated 1 questions and 1 templates.\n"
 
 
 def test_validate_displays_question_preparation_context(
-    *, declaration: Path, capsys: pytest.CaptureFixture[str]
+    *, declaration: Path
 ) -> None:
     project = declaration / "greeting"
     (project / "app.py").unlink()
 
-    with pytest.raises(SystemExit) as failure:
-        main(argv=["validate", str(declaration)])
+    result = CliRunner().invoke(cli=main, args=["validate", str(declaration)])
 
-    assert failure.value.code == 1
+    assert result.exit_code == 1
     assert (
         f"Failed to prepare question from {project / 'hackerrank-question.yml'}"
-        in capsys.readouterr().err
+        in result.stderr
     )
 
 
@@ -273,13 +270,14 @@ def test_render_problem_statement_treats_raw_html_as_text() -> None:
     )
 
 
-def test_archive_command_outputs_zip(
-    *, declaration: Path, capsysbinary: pytest.CaptureFixture[bytes]
-) -> None:
-    main(
-        argv=["archive", str(declaration / "greeting/hackerrank-question.yml")]
+def test_archive_command_outputs_zip(*, declaration: Path) -> None:
+    result = CliRunner().invoke(
+        cli=main,
+        args=[
+            "archive",
+            str(declaration / "greeting/hackerrank-question.yml"),
+        ],
     )
-    with ZipFile(
-        file=BytesIO(initial_bytes=capsysbinary.readouterr().out)
-    ) as archive:
+    assert result.exit_code == 0, result.output
+    with ZipFile(file=BytesIO(initial_bytes=result.stdout_bytes)) as archive:
         assert set(archive.namelist()) == {"app.py", "hackerrank.yml"}
