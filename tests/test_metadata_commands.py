@@ -108,6 +108,30 @@ def test_inspect_includes_linked_identity_and_previews(*, tree: Path) -> None:
     assert guide["previews"][0]["name"] == "Preview"
 
 
+def test_inspect_follows_a_template_project_outside_the_source_tree(
+    *, tree: Path
+) -> None:
+    original = tree / "projects/hackerrank-question.yml"
+    reference = "guides/pilot/hackerrank-question.yml"
+    pilot = tree / reference
+    pilot.parent.mkdir()
+    original.rename(target=pilot)
+    template_path = "projects/hackerrank-interview-template.yml"
+    template = tree / template_path
+    yaml = YAML()
+    data = yaml.load(stream=template)
+    data["questions"] = [{"project": reference}]
+    yaml.dump(data=data, stream=template)
+
+    index = inspect_manifests(root=tree, source=tree / "projects", guides=None)
+
+    assert set(index.questions) == {reference}
+    assert index.questions[reference].name == "Example"
+    assert index.template_questions(template=template_path) == [
+        index.questions[reference]
+    ]
+
+
 def test_prompt_uses_selected_variant_and_preserves_fragment_bytes(
     *, tree: Path
 ) -> None:
