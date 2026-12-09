@@ -1,6 +1,9 @@
 """Exercise the CLI source configuration with generated content."""
 
 import json
+import os
+import subprocess
+import sys
 from io import BytesIO
 from pathlib import Path
 from textwrap import dedent
@@ -73,12 +76,9 @@ def tree(*, tmp_path: Path) -> Path:
 def test_check_sharding_without_built_notes_or_credentials(
     *,
     tree: Path,
-    capsys: pytest.CaptureFixture[str],
-    monkeypatch: pytest.MonkeyPatch,
     recorded_template_id: bool,
     expected: str,
 ) -> None:
-    monkeypatch.delenv(name="HACKERRANK_API_TOKEN", raising=False)
     if not recorded_template_id:
         template = tree / "questions/hackerrank-interview-template.yml"
         yaml = YAML()
@@ -86,16 +86,27 @@ def test_check_sharding_without_built_notes_or_credentials(
         del data["template_id"]
         yaml.dump(data=data, stream=template)
     (tree / "build/notes/guide/general.html").unlink()
-    main(
-        argv=[
+    result = subprocess.run(
+        args=[
+            sys.executable,
+            "-m",
+            "hackerrank_manifests.cli",
             "sync",
             str(tree),
             "--config",
             str(tree / "settings.toml"),
             "--check-sharding",
-        ]
+        ],
+        env={
+            key: value
+            for key, value in os.environ.items()
+            if key != "HACKERRANK_API_TOKEN"
+        },
+        capture_output=True,
+        check=True,
+        text=True,
     )
-    assert capsys.readouterr().out == f"{expected}\n"
+    assert result.stdout == f"{expected}\n"
 
 
 def test_publish_plan_explains_missing_template_id(
