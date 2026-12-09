@@ -9,7 +9,7 @@ Commands:
   archive             Write one configured starter ZIP to standard output.
   inspect             Write resolved manifest metadata as JSON.
   orphans             Report account records replaced in local manifests.
-  prompt              Write a manifest's resolved prompts as JSON.
+  prompt              Write resolved prompt values or a linked project path.
   publish-guidelines  Update existing questions in the selected templates...
   sync                Publish declared content.
   validate            Validate YAML and local files.

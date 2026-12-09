@@ -199,6 +199,11 @@ Use ``inspect --source-directory questions --guides guides`` to read resolved
 question, template, and guideline metadata as JSON. Paths are relative to the
 repository root. The ``prompt`` command returns the composed prompt, its first
 fragment, and the linked starter path for a question or guideline language.
+Use ``prompt --output configured``, ``--output baseline``, or
+``--output project`` to write that value directly to standard output without
+an added newline. A missing value produces empty output.
+``--exclude-from-baseline PATH`` omits one declared prompt fragment after the
+first, and is available with both JSON and raw output.
 
 In Python, call ``hackerrank_manifests.inspection.inspect_manifests()``
 with the repository root and absolute source and guide paths. It returns

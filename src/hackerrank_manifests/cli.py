@@ -257,12 +257,40 @@ def publish_guidelines_command(*, root: Path, config: Path) -> None:
 @click.argument("manifest")
 @click.option("--root", type=click.Path(path_type=Path), default=Path.cwd)
 @click.option("--language")
-def prompt(*, manifest: str, root: Path, language: str | None) -> None:
-    """Write a manifest's resolved prompts as JSON."""
+@click.option(
+    "--exclude-from-baseline", help="Omit this prompt file from the baseline."
+)
+@click.option(
+    "--output",
+    type=click.Choice(choices=["json", "configured", "baseline", "project"]),
+    default="json",
+    show_default=True,
+    help="Write the complete selection or one raw value.",
+)
+def prompt(
+    *,
+    manifest: str,
+    root: Path,
+    language: str | None,
+    exclude_from_baseline: str | None,
+    output: str,
+) -> None:
+    """Write resolved prompt values or a linked project path."""
     selection = inspect_prompt(
-        root=root.resolve(strict=True), manifest=manifest, language=language
+        root=root.resolve(strict=True),
+        manifest=manifest,
+        language=language,
+        exclude_from_baseline=exclude_from_baseline,
     )
-    click.echo(message=selection.model_dump_json())
+    if output == "json":
+        click.echo(message=selection.model_dump_json())
+    else:
+        value = {
+            "configured": selection.prompt,
+            "baseline": selection.baseline,
+            "project": selection.project,
+        }[output]
+        click.echo(message=(value or "").encode(), nl=False)
 
 
 if __name__ == "__main__":
