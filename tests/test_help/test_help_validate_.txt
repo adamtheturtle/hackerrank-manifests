@@ -1,0 +1,7 @@
+Usage: hackerrank-manifests validate [OPTIONS] [ROOT]
+
+  Validate YAML and local files.
+
+Options:
+  --config PATH  Settings for a generated source tree
+  -h, --help     Show this message and exit.

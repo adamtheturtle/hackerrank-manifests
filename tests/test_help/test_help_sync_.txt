@@ -1,0 +1,16 @@
+Usage: hackerrank-manifests sync [OPTIONS] [ROOT]
+
+  Publish declared content.
+
+Options:
+  --config PATH                   Settings and explicit targets for publication
+                                  [required]
+  --create-missing                Create missing records and write IDs to YAML
+  --adopt-by-name / --no-adopt-by-name
+                                  Allow or disable adopting existing records by
+                                  exact name
+  --check-sharding
+  --plan                          Write local publication readiness as JSON
+  --question-shard INDEX COUNT
+  --templates-only
+  -h, --help                      Show this message and exit.

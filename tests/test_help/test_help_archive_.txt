@@ -1,0 +1,7 @@
+Usage: hackerrank-manifests archive [OPTIONS] MANIFEST
+
+  Write one configured starter ZIP to standard output.
+
+Options:
+  --root PATH
+  -h, --help   Show this message and exit.
