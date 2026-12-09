@@ -116,6 +116,13 @@ record, or ``guideline`` with ``languages`` for generated variants:
      - guideline: guides/another-interviewer-guideline.yml
        languages: all
 
+Set ``require_guideline_coverage = true`` in ``[publication]`` to have
+``hackerrank-manifests validate --config publishing.toml`` require each
+``questions`` variant under ``guideline_source_directory`` to be selected by
+at least one configured publication template. A template's language
+selection determines which variants it covers. Local ``previews`` are
+excluded from this requirement.
+
 A language list sets the variant order. Use ``all`` to keep the mapping's
 declaration order. Replace bare paths in existing templates with the matching
 explicit entry when updating the publication configuration.

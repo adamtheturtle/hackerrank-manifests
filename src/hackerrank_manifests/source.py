@@ -55,6 +55,7 @@ class PublicationTargets(BaseModel):
     model_config = ConfigDict(extra="forbid")
     templates: list[Nonempty] = Field(default_factory=list)
     standalone_questions: list[Nonempty] = Field(default_factory=list)
+    require_guideline_coverage: bool = False
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -147,6 +148,8 @@ class Source:
         """Check source assets and references without a build or account."""
         if not self.source.is_dir():
             raise ValueError(f"Expected a source directory: {self.source}")
+        if self.config.publication.require_guideline_coverage:
+            self._require_guideline_coverage()
         errors: list[str] = []
         checked_questions: dict[Path, bool] = {}
         for path in sorted(
@@ -351,6 +354,41 @@ class Source:
                     self._notes_fragment(reference=item.internal_notes_from)
                 )
         self.guidelines.check(paths=paths)
+
+    def _require_guideline_coverage(self) -> None:
+        mappings = self.guidelines.mappings
+        if mappings is None or not mappings.is_dir():
+            raise ValueError(
+                "require_guideline_coverage needs an existing guideline_source_directory"
+            )
+        selected_languages: dict[Path, set[str]] = {}
+        for path in self._template_paths():
+            template = read_declaration(path=path, model=TemplateManifest)
+            for reference in template.questions:
+                if isinstance(reference, GuidelineReference):
+                    selected = self._selected_guideline(reference=reference)
+                    selected_languages.setdefault(selected.path, set()).update(
+                        view.language for view in selected.views
+                    )
+        missing: list[str] = []
+        for path in sorted(
+            mappings.rglob(pattern="*-interviewer-guideline.yml")
+        ):
+            relative_path = path.relative_to(self.root).as_posix()
+            mapping = inside(root=self.root, reference=relative_path)
+            guide = read_declaration(path=mapping, model=Guideline)
+            languages = selected_languages.get(mapping, set())
+            missing.extend(
+                f"{relative_path} ({language})"
+                for language in sorted(
+                    {view.language for view in guide.questions} - languages
+                )
+            )
+        if missing:
+            locations = "\n".join(missing)
+            raise ValueError(
+                f"Guideline variants missing from configured publication templates:\n{locations}"
+            )
 
     def _template(self, path: Path, /) -> TemplatePublication:
         manifest = read_declaration(path=path, model=TemplateManifest)
