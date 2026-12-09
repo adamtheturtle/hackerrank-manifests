@@ -765,3 +765,63 @@ def test_publication_reports_unknown_explicit_language(*, tree: Path) -> None:
         ValueError, match="unknown guideline language 'unknown'"
     ):
         source.publication()
+
+
+@pytest.mark.parametrize(
+    argnames=("configured_languages", "require_coverage", "expect_missing"),
+    argvalues=[
+        (["general"], False, False),
+        (["general"], True, True),
+        ("all", True, False),
+    ],
+)
+def test_validate_can_require_configured_template_coverage(
+    *,
+    tree: Path,
+    configured_languages: list[str] | str,
+    require_coverage: bool,
+    expect_missing: bool,
+) -> None:
+    config = tree / "settings.toml"
+    config.write_text(
+        data='source_directory = "questions"\n'
+        'guideline_directory = "build/notes"\n'
+        'guideline_source_directory = "."\n'
+        'language_workspaces = "questions/workspaces.yml"\n'
+        "[publication]\n"
+        'templates = ["questions/hackerrank-interview-template.yml"]\n'
+        f"require_guideline_coverage = {str(require_coverage).lower()}\n",
+        encoding="utf-8",
+    )
+    mapping = tree / "guide-interviewer-guideline.yml"
+    yaml = YAML()
+    guide = yaml.load(stream=mapping)
+    guide["questions"].append(
+        {"language": "another", "name": "Another view", "question_id": "36"}
+    )
+    guide["previews"] = [{"language": "draft", "name": "Local draft"}]
+    yaml.dump(data=guide, stream=mapping)
+
+    configured = tree / "questions/hackerrank-interview-template.yml"
+    template = yaml.load(stream=configured)
+    yaml.dump(
+        data=template,
+        stream=tree / "questions/hackerrank-interview-template-unused.yml",
+    )
+    template["questions"][0]["languages"] = configured_languages
+    yaml.dump(data=template, stream=configured)
+
+    result = CliRunner().invoke(
+        cli=main,
+        args=["validate", str(tree), "--config", str(config)],
+        env={"HACKERRANK_API_TOKEN": None},
+    )
+
+    if expect_missing:
+        assert result.exit_code == 1
+        assert "missing from configured publication templates" in result.stderr
+        assert "guide-interviewer-guideline.yml (another)" in result.stderr
+        assert "(general)" not in result.stderr
+        assert "(draft)" not in result.stderr
+    else:
+        assert result.exit_code == 0, result.output
