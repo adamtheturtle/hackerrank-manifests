@@ -1,0 +1,9 @@
+Usage: hackerrank-manifests orphans [OPTIONS]
+
+  Report account records replaced in local manifests.
+
+Options:
+  --root PATH
+  --source-directory TEXT
+  --delete-templates
+  -h, --help               Show this message and exit.

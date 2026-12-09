@@ -1,0 +1,8 @@
+Usage: hackerrank-manifests prompt [OPTIONS] MANIFEST
+
+  Write a manifest's resolved prompts as JSON.
+
+Options:
+  --root PATH
+  --language TEXT
+  -h, --help       Show this message and exit.
