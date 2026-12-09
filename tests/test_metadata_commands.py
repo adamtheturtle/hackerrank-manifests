@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import sys
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -171,13 +172,32 @@ def test_replay_prompt_uses_manifest_inputs(
     (project.parent / "app.py").write_text(data="pass\n", encoding="utf-8")
     bin_dir = tree / "bin"
     bin_dir.mkdir()
-    codex = bin_dir / "codex"
-    record = tree / "codex-args.txt"
-    codex.write_text(
-        data='#!/bin/sh\nprintf \'%s\\n\' "$@" > "$REPLAY_RECORD"\nexit 7\n',
+    record = tree / "codex-args.json"
+    shim = tree / "record_args.py"
+    shim.write_text(
+        data="\n".join(
+            (
+                "import json, os, sys",
+                "from pathlib import Path",
+                "record = Path(os.environ['REPLAY_RECORD'])",
+                "record.write_text(json.dumps(sys.argv[1:]), encoding='utf-8')",
+                "sys.exit(7)",
+            )
+        ),
         encoding="utf-8",
     )
-    codex.chmod(mode=0o755)
+    if os.name == "nt":
+        (bin_dir / "codex.cmd").write_text(
+            data='@"%REPLAY_PYTHON%" "%REPLAY_SHIM%" %*\n',
+            encoding="utf-8",
+        )
+    else:
+        codex = bin_dir / "codex"
+        codex.write_text(
+            data='#!/bin/sh\nexec "$REPLAY_PYTHON" "$REPLAY_SHIM" "$@"\n',
+            encoding="utf-8",
+        )
+        codex.chmod(mode=0o755)
     args = [
         "replay-prompt",
         "guides/guide-interviewer-guideline.yml",
@@ -201,11 +221,13 @@ def test_replay_prompt_uses_manifest_inputs(
         env={
             "PATH": f"{bin_dir}{os.pathsep}{os.environ.get(key='PATH', default='')}",
             "REPLAY_RECORD": str(record),
+            "REPLAY_PYTHON": sys.executable,
+            "REPLAY_SHIM": str(shim),
         },
     )
 
     assert result.exit_code == 7, result.output
-    argv = record.read_text(encoding="utf-8").splitlines()
+    argv = json.loads(s=record.read_text(encoding="utf-8"))
     assert argv[0] == "-C"
     assert argv[-1] == 'developer_instructions="Base.\\n"'
     workspace = Path(argv[1])
