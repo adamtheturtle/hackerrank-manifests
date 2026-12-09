@@ -2,9 +2,9 @@
 
 import os
 from pathlib import Path
-from textwrap import dedent
 
 import pytest
+from ruamel.yaml import YAML
 
 from hackerrank_manifests.cli import main
 
@@ -18,23 +18,30 @@ def manifest(*, tmp_path: Path) -> Path:
     )
     (tmp_path / "excluded.txt").touch()
     path = tmp_path / "hackerrank-question.yml"
-    path.write_text(
-        data=dedent(
-            text="""\
-version: 1
-question_type: fullstack
-name: Example
-recommended_duration: 30
-archive_files: [source.txt]
-configuration:
-  has_webserver: true
-  menu:
-    install: test -f hackerrank.yml && touch installed
-    test: cd .. && test -f challenge/installed && test -f challenge/source.txt && test ! -f challenge/excluded.txt
-    run: touch ready && exec sleep 60
-        """
-        ),
-        encoding="utf-8",
+    YAML().dump(
+        data={
+            "version": 1,
+            "question_type": "fullstack",
+            "name": "Example",
+            "recommended_duration": 30,
+            "archive_files": ["source.txt"],
+            "configuration": {
+                "has_webserver": True,
+                "menu": {
+                    "install": "test -f hackerrank.yml && touch installed",
+                    "test": " && ".join(
+                        [
+                            "cd ..",
+                            "test -f challenge/installed",
+                            "test -f challenge/source.txt",
+                            "test ! -f challenge/excluded.txt",
+                        ]
+                    ),
+                    "run": "touch ready && exec sleep 60",
+                },
+            },
+        },
+        stream=path,
     )
     return path
 
@@ -57,11 +64,10 @@ def test_validate_project_runs_in_uploaded_archive(
 def test_validate_project_reports_menu_failure(
     *, manifest: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    text = manifest.read_text(encoding="utf-8").replace(
-        "test: cd .. && test -f challenge/installed && test -f challenge/source.txt && test ! -f challenge/excluded.txt",
-        "test: exit 23",
-    )
-    manifest.write_text(data=text, encoding="utf-8")
+    yaml = YAML()
+    data = yaml.load(stream=manifest)
+    data["configuration"]["menu"]["test"] = "exit 23"
+    yaml.dump(data=data, stream=manifest)
     with pytest.raises(SystemExit) as error:
         main(argv=["validate-project", str(manifest)])
     assert error.value.code == 1

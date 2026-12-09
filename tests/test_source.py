@@ -10,6 +10,7 @@ from zipfile import ZipFile
 import pytest
 from hackerrank.client import HackerRank
 from hackerrank.types import Question, QuestionChanges
+from ruamel.yaml import YAML
 
 from hackerrank_manifests.cli import main
 from hackerrank_manifests.manifests import load_starter
@@ -30,29 +31,38 @@ def tree(*, tmp_path: Path) -> Path:
         ),
         "prompts/base.md": "Base instructions.\n",
         "prompts/extra.md": "Use examples.\r\n",
-        "questions/hackerrank-interview-template.yml": dedent(
-            text="""
-            version: 1
-            template_id: '91'
-            name: Discussion
-            role_id: role-example
-            questions: [guide-interviewer-guideline.yml]
-        """
-        ),
-        "guide-interviewer-guideline.yml": dedent(
-            text="""
-            version: 1
-            question_type: whiteboard
-            questions:
-              - {language: general, name: Discussion, question_id: '35'}
-        """
-        ),
         "build/notes/guide/general.html": "<p>Example guidance.</p>",
     }
     for name, content in files.items():
         path = tmp_path / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data=content.encode(encoding="utf-8"))
+    (tmp_path / "questions").mkdir()
+    yaml = YAML()
+    yaml.dump(
+        data={
+            "version": 1,
+            "template_id": "91",
+            "name": "Discussion",
+            "role_id": "role-example",
+            "questions": ["guide-interviewer-guideline.yml"],
+        },
+        stream=tmp_path / "questions/hackerrank-interview-template.yml",
+    )
+    yaml.dump(
+        data={
+            "version": 1,
+            "question_type": "whiteboard",
+            "questions": [
+                {
+                    "language": "general",
+                    "name": "Discussion",
+                    "question_id": "35",
+                },
+            ],
+        },
+        stream=tmp_path / "guide-interviewer-guideline.yml",
+    )
     return tmp_path
 
 
@@ -76,12 +86,10 @@ def test_publish_plan_explains_missing_template_id(
     *, tree: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     template = tree / "questions/hackerrank-interview-template.yml"
-    template.write_text(
-        data=template.read_text(encoding="utf-8").replace(
-            "template_id: '91'\n", ""
-        ),
-        encoding="utf-8",
-    )
+    yaml = YAML()
+    data = yaml.load(stream=template)
+    del data["template_id"]
+    yaml.dump(data=data, stream=template)
     (tree / "build/notes/guide/general.html").unlink()
     main(
         argv=[
@@ -104,12 +112,10 @@ def test_publish_plan_explains_missing_template_id(
 
 def test_publish_plan_names_unprovisioned_variants(*, tree: Path) -> None:
     mapping = tree / "guide-interviewer-guideline.yml"
-    mapping.write_text(
-        data=mapping.read_text(encoding="utf-8").replace(
-            ", question_id: '35'", ""
-        ),
-        encoding="utf-8",
-    )
+    yaml = YAML()
+    data = yaml.load(stream=mapping)
+    del data["questions"][0]["question_id"]
+    yaml.dump(data=data, stream=mapping)
     plan = (
         Source(root=tree, config=load_config(path=tree / "settings.toml"))
         .publication()
@@ -153,17 +159,18 @@ def test_validate_source_reports_bad_references(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     template = tree / "questions/hackerrank-interview-template.yml"
-    template.write_text(
-        data=f"version: 1\nname: Example\nquestions: [{reference}]\n",
-        encoding="utf-8",
+    yaml = YAML()
+    yaml.dump(
+        data={"version": 1, "name": "Example", "questions": [reference]},
+        stream=template,
     )
     guide = tree / "guide-interviewer-guideline.yml"
-    guide.write_text(
-        data=guide.read_text(encoding="utf-8").replace("whiteboard", "code"),
-        encoding="utf-8",
-    )
-    (tree / "questions/workspaces.yml").write_text(
-        data="version: 1\nlanguages: {}\n", encoding="utf-8"
+    data = yaml.load(stream=guide)
+    data["question_type"] = "code"
+    yaml.dump(data=data, stream=guide)
+    yaml.dump(
+        data={"version": 1, "languages": {}},
+        stream=tree / "questions/workspaces.yml",
     )
     with pytest.raises(SystemExit) as failure:
         main(
@@ -183,32 +190,28 @@ def test_validate_source_reports_invalid_question_assets(
 ) -> None:
     design = tree / "questions/design"
     design.mkdir()
-    (design / "hackerrank-question.yml").write_text(
-        data=dedent(
-            text="""\
-            version: 1
-            name: Design
-            question_type: design
-            recommended_duration: 30
-            problem_statement_file: missing.html
-        """
-        ),
-        encoding="utf-8",
+    YAML().dump(
+        data={
+            "version": 1,
+            "name": "Design",
+            "question_type": "design",
+            "recommended_duration": 30,
+            "problem_statement_file": "missing.html",
+        },
+        stream=design / "hackerrank-question.yml",
     )
     project = tree / "questions/project"
     project.mkdir()
-    (project / "hackerrank-question.yml").write_text(
-        data=dedent(
-            text="""\
-            version: 1
-            name: Project
-            question_type: fullstack
-            recommended_duration: 30
-            problem_statement: Build it.
-            archive_files: [missing.py]
-        """
-        ),
-        encoding="utf-8",
+    YAML().dump(
+        data={
+            "version": 1,
+            "name": "Project",
+            "question_type": "fullstack",
+            "recommended_duration": 30,
+            "problem_statement": "Build it.",
+            "archive_files": ["missing.py"],
+        },
+        stream=project / "hackerrank-question.yml",
     )
     with pytest.raises(SystemExit) as failure:
         main(
@@ -280,19 +283,17 @@ def test_option_question_can_share_html_within_the_source_tree(
     (tree / "questions/statement.html").write_bytes(
         data=b"<p>Design it.</p>\r\n"
     )
-    question.write_text(
-        data=dedent(
-            text="""\
-            version: 1
-            question_id: '35'
-            name: Design
-            question_type: design
-            languages: [html]
-            recommended_duration: 30
-            problem_statement_file: ../statement.html
-        """
-        ),
-        encoding="utf-8",
+    YAML().dump(
+        data={
+            "version": 1,
+            "question_id": "35",
+            "name": "Design",
+            "question_type": "design",
+            "languages": ["html"],
+            "recommended_duration": 30,
+            "problem_statement_file": "../statement.html",
+        },
+        stream=question,
     )
     source = Source(root=tree, config=load_config(path=tree / "settings.toml"))
     with HackerRank(api_key="synthetic") as sdk:
@@ -307,18 +308,19 @@ def test_option_question_can_share_html_within_the_source_tree(
 
 
 def test_bootstrap_generated_whiteboard_question(*, tree: Path) -> None:
-    (tree / "guide-interviewer-guideline.yml").write_text(
-        data=dedent(
-            text="""\
-            version: 1
-            question_type: whiteboard
-            previews:
-              - language: general
-                name: Discussion
-                problem_statement: Describe your design.
-        """
-        ),
-        encoding="utf-8",
+    YAML().dump(
+        data={
+            "version": 1,
+            "question_type": "whiteboard",
+            "previews": [
+                {
+                    "language": "general",
+                    "name": "Discussion",
+                    "problem_statement": "Describe your design.",
+                },
+            ],
+        },
+        stream=tree / "guide-interviewer-guideline.yml",
     )
     current = Question(
         id="35",
@@ -354,49 +356,56 @@ def test_bootstrap_generated_whiteboard_question(*, tree: Path) -> None:
     argnames=("prompt_files", "expected_prompt"),
     argvalues=[
         (
-            "    system_prompt_files: [prompts/base.md, prompts/extra.md]\n",
+            ["prompts/base.md", "prompts/extra.md"],
             "Base instructions.\n\nUse examples.\r\n",
         ),
-        ("", None),
+        (None, None),
     ],
 )
 def test_bootstrap_generated_project_with_workspace_and_prompt(
-    *, tree: Path, prompt_files: str, expected_prompt: str | None
+    *, tree: Path, prompt_files: list[str] | None, expected_prompt: str | None
 ) -> None:
-    (tree / "guide-interviewer-guideline.yml").write_text(
-        data=dedent(
-            text="""\
-            version: 1
-            question_type: fullstack
-            previews:
-              - language: general
-                name: Discussion
-        """
-        )
-        + prompt_files,
-        encoding="utf-8",
+    preview: dict[str, str | list[str]] = {
+        "language": "general",
+        "name": "Discussion",
+    }
+    if prompt_files is not None:
+        preview["system_prompt_files"] = prompt_files
+    YAML().dump(
+        data={
+            "version": 1,
+            "question_type": "fullstack",
+            "previews": [preview],
+        },
+        stream=tree / "guide-interviewer-guideline.yml",
     )
-    (tree / "questions/workspaces.yml").write_text(
-        data="version: 1\nlanguages: {general: {starter: project/starter.yml, code_language: python3}}\n",
-        encoding="utf-8",
+    YAML().dump(
+        data={
+            "version": 1,
+            "languages": {
+                "general": {
+                    "starter": "project/starter.yml",
+                    "code_language": "python3",
+                }
+            },
+        },
+        stream=tree / "questions/workspaces.yml",
     )
     project = tree / "project"
     project.mkdir()
     (project / "app.py").write_bytes(data=b"pass\n")
-    (project / "starter.yml").write_text(
-        data=dedent(
-            text="""\
-            version: 1
-            question_type: fullstack
-            name: Starter
-            problem_statement: Build it.
-            recommended_duration: 30
-            environment_name: Python
-            archive_files: [app.py]
-            system_prompt_files: [prompts/base.md]
-        """
-        ),
-        encoding="utf-8",
+    YAML().dump(
+        data={
+            "version": 1,
+            "question_type": "fullstack",
+            "name": "Starter",
+            "problem_statement": "Build it.",
+            "recommended_duration": 30,
+            "environment_name": "Python",
+            "archive_files": ["app.py"],
+            "system_prompt_files": ["prompts/base.md"],
+        },
+        stream=project / "starter.yml",
     )
     current = Question(
         id="35",
@@ -456,40 +465,38 @@ def test_reuse_starter_files_with_independent_configuration(
     shared = tree / "questions/shared"
     shared.mkdir()
     (shared / "solution.py").write_bytes(data=b"pass\n")
-    (shared / "hackerrank-question.yml").write_text(
-        data=dedent(
-            text="""\
-            version: 1
-            name: Shared
-            question_type: fullstack
-            problem_statement: Shared question.
-            recommended_duration: 30
-            archive_files: [solution.py]
-            configuration:
-              has_webserver: false
-              menu: {run: shared_command}
-            """
-        ),
-        encoding="utf-8",
+    YAML().dump(
+        data={
+            "version": 1,
+            "name": "Shared",
+            "question_type": "fullstack",
+            "problem_statement": "Shared question.",
+            "recommended_duration": 30,
+            "archive_files": ["solution.py"],
+            "configuration": {
+                "has_webserver": False,
+                "menu": {"run": "shared_command"},
+            },
+        },
+        stream=shared / "hackerrank-question.yml",
     )
     pilot = tree / "questions/pilot"
     pilot.mkdir()
     manifest = pilot / "hackerrank-question.yml"
-    manifest.write_text(
-        data=dedent(
-            text="""\
-            version: 1
-            name: Pilot
-            question_type: fullstack
-            problem_statement: Pilot question.
-            recommended_duration: 30
-            archive_files_from: questions/shared/hackerrank-question.yml
-            configuration:
-              has_webserver: false
-              menu: {run: pilot_command}
-            """
-        ),
-        encoding="utf-8",
+    YAML().dump(
+        data={
+            "version": 1,
+            "name": "Pilot",
+            "question_type": "fullstack",
+            "problem_statement": "Pilot question.",
+            "recommended_duration": 30,
+            "archive_files_from": "questions/shared/hackerrank-question.yml",
+            "configuration": {
+                "has_webserver": False,
+                "menu": {"run": "pilot_command"},
+            },
+        },
+        stream=manifest,
     )
     main(
         argv=[
@@ -516,32 +523,33 @@ def test_reuse_starter_files_with_independent_configuration(
 @pytest.mark.parametrize(
     argnames=("fields", "expected"),
     argvalues=[
-        ("archive_files_from: ../external.yml\n", "repository-relative"),
+        ({"archive_files_from": "../external.yml"}, "repository-relative"),
         (
-            "archive_files: [solution.py]\narchive_files_from: source.yml\n",
+            {
+                "archive_files": ["solution.py"],
+                "archive_files_from": "source.yml",
+            },
             "Choose archive_files or archive_files_from",
         ),
         (
-            "archive_files_from: hackerrank-question.yml\n",
+            {"archive_files_from": "hackerrank-question.yml"},
             "declare archive_files directly",
         ),
     ],
 )
 def test_reject_invalid_starter_file_references(
-    *, tmp_path: Path, fields: str, expected: str
+    *, tmp_path: Path, fields: dict[str, str | list[str]], expected: str
 ) -> None:
     manifest = tmp_path / "hackerrank-question.yml"
-    manifest.write_text(
-        data=dedent(
-            text="""\
-            version: 1
-            name: Pilot
-            question_type: fullstack
-            recommended_duration: 30
-            """
-        )
-        + fields,
-        encoding="utf-8",
+    YAML().dump(
+        data={
+            "version": 1,
+            "name": "Pilot",
+            "question_type": "fullstack",
+            "recommended_duration": 30,
+            **fields,
+        },
+        stream=manifest,
     )
     with pytest.raises(ValueError, match=expected):
         load_starter(manifest=manifest, root=tmp_path)
@@ -553,36 +561,36 @@ def test_standalone_question_publishes_existing_guide_fragment(
     questions = tmp_path / "questions"
     questions.mkdir()
     manifest = questions / "hackerrank-question.yml"
-    manifest.write_text(
-        data=dedent(
-            text="""\
-            version: 1
-            question_id: '702'
-            name: Pilot
-            question_type: fullstack
-            problem_statement: Build it.
-            recommended_duration: 30
-            internal_notes_from:
-              mapping: guides/example-interviewer-guideline.yml
-              language: python
-            """
-        ),
-        encoding="utf-8",
+    YAML().dump(
+        data={
+            "version": 1,
+            "question_id": "702",
+            "name": "Pilot",
+            "question_type": "fullstack",
+            "problem_statement": "Build it.",
+            "recommended_duration": 30,
+            "internal_notes_from": {
+                "mapping": "guides/example-interviewer-guideline.yml",
+                "language": "python",
+            },
+        },
+        stream=manifest,
     )
     guides = tmp_path / "guides"
     guides.mkdir()
-    (guides / "example-interviewer-guideline.yml").write_text(
-        data=dedent(
-            text="""\
-            version: 1
-            question_type: fullstack
-            questions:
-              - language: python
-                question_id: '701'
-                name: Original question
-            """
-        ),
-        encoding="utf-8",
+    YAML().dump(
+        data={
+            "version": 1,
+            "question_type": "fullstack",
+            "questions": [
+                {
+                    "language": "python",
+                    "question_id": "701",
+                    "name": "Original question",
+                },
+            ],
+        },
+        stream=guides / "example-interviewer-guideline.yml",
     )
     settings = tmp_path / "settings.toml"
     settings.write_text(

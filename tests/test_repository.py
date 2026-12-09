@@ -2,7 +2,6 @@
 
 from io import BytesIO
 from pathlib import Path
-from textwrap import dedent
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 from zipfile import ZipFile
@@ -12,6 +11,8 @@ from hackerrank.client import HackerRank
 from hackerrank.exceptions import HackerRankError
 from hackerrank.transports import TransportResponse
 from hackerrank.types import Question
+from ruamel.yaml import YAML
+from ruamel.yaml.comments import CommentedMap
 
 from hackerrank_manifests.cli import main
 from hackerrank_manifests.manifests import render_problem_statement
@@ -30,39 +31,37 @@ def declaration(*, tmp_path: Path) -> Path:
     (tmp_path / "guide.html").write_text(
         data="<p>Private guide</p>", encoding="utf-8"
     )
-    (project / "hackerrank-question.yml").write_text(
-        data=dedent(
-            text="""\
-            ---
-            # Greeting exercise
-            version: 1
-            question_type: fullstack
-            name: Greeting service
-            problem_statement: 'Greet **the caller**.'
-            problem_statement_format: markdown
-            recommended_duration: 30
-            internal_notes_file: guide.html
-            environment_name: Python
-            archive_files: [app.py]
-            configuration:
-              has_webserver: false
-              menu:
-                run: python app.py
-        """
-        ),
-        encoding="utf-8",
+    question = CommentedMap(
+        {
+            "version": 1,
+            "question_type": "fullstack",
+            "name": "Greeting service",
+            "problem_statement": "Greet **the caller**.",
+            "problem_statement_format": "markdown",
+            "recommended_duration": 30,
+            "internal_notes_file": "guide.html",
+            "environment_name": "Python",
+            "archive_files": ["app.py"],
+            "configuration": {
+                "has_webserver": False,
+                "menu": {"run": "python app.py"},
+            },
+        }
     )
-    (tmp_path / "hackerrank-interview-template.yml").write_text(
-        data=dedent(
-            text="""\
-            version: 1
-            name: Backend interview
-            questions:
-              - question_id: '13'
-              - greeting/hackerrank-question.yml
-        """
-        ),
-        encoding="utf-8",
+    question.yaml_set_start_comment(comment="Greeting exercise")
+    yaml = YAML()
+    yaml.explicit_start = True
+    yaml.dump(data=question, stream=project / "hackerrank-question.yml")
+    YAML().dump(
+        data={
+            "version": 1,
+            "name": "Backend interview",
+            "questions": [
+                {"question_id": "13"},
+                "greeting/hackerrank-question.yml",
+            ],
+        },
+        stream=tmp_path / "hackerrank-interview-template.yml",
     )
     return tmp_path
 
@@ -94,9 +93,13 @@ def test_validate_displays_question_preparation_context(
 
 def test_reject_outside_repository(*, declaration: Path) -> None:
     template = declaration / "hackerrank-interview-template.yml"
-    template.write_text(
-        data="version: 1\nname: Example\nquestions: [../../hackerrank-question.yml]\n",
-        encoding="utf-8",
+    YAML().dump(
+        data={
+            "version": 1,
+            "name": "Example",
+            "questions": ["../../hackerrank-question.yml"],
+        },
+        stream=template,
     )
     with pytest.raises(ValueError, match="repository-relative"):
         Repository.load(root=declaration)
@@ -240,19 +243,17 @@ def test_design_html_files(*, tmp_path: Path) -> None:
     notes = b"<p>Review the responsive layout.</p>\r\n"
     (design / "statement.html").write_bytes(data=statement)
     (design / "notes.html").write_bytes(data=notes)
-    (design / "hackerrank-question.yml").write_text(
-        data=dedent(
-            text="""\
-            version: 1
-            question_type: design
-            name: Responsive layout
-            languages: [html, css]
-            recommended_duration: 20
-            problem_statement_file: statement.html
-            internal_notes_file: notes.html
-        """
-        ),
-        encoding="utf-8",
+    YAML().dump(
+        data={
+            "version": 1,
+            "question_type": "design",
+            "name": "Responsive layout",
+            "languages": ["html", "css"],
+            "recommended_duration": 20,
+            "problem_statement_file": "statement.html",
+            "internal_notes_file": "notes.html",
+        },
+        stream=design / "hackerrank-question.yml",
     )
     (question,) = Repository.load(root=tmp_path).questions
     assert question.changes.problem_statement == statement.decode(

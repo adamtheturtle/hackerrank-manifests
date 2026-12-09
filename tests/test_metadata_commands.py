@@ -2,12 +2,12 @@
 
 import json
 from pathlib import Path
-from textwrap import dedent
 from unittest.mock import MagicMock
 
 import pytest
 from hackerrank.client import HackerRank
 from hackerrank.types import InterviewTemplate, Question, QuestionChanges
+from ruamel.yaml import YAML
 
 from hackerrank_manifests.cli import main
 from hackerrank_manifests.guidelines import publish_guidelines
@@ -17,38 +17,41 @@ from hackerrank_manifests.orphans import report_orphans
 
 @pytest.fixture
 def tree(*, tmp_path: Path) -> Path:
+    manifests = {
+        "projects/hackerrank-question.yml": {
+            "version": 1,
+            "question_id": "13",
+            "name": "Example",
+            "question_type": "fullstack",
+            "problem_statement": "Build it.",
+            "recommended_duration": 30,
+            "system_prompt_files": ["prompts/base.md", "prompts/hints.md"],
+        },
+        "projects/hackerrank-interview-template.yml": {
+            "version": 1,
+            "template_id": "42",
+            "name": "Example template",
+            "questions": ["guides/guide-interviewer-guideline.yml"],
+        },
+        "guides/guide-interviewer-guideline.yml": {
+            "version": 1,
+            "question_type": "fullstack",
+            "questions": [
+                {
+                    "language": "python",
+                    "project": "projects/hackerrank-question.yml",
+                },
+            ],
+            "previews": [{"language": "java", "name": "Preview"}],
+        },
+    }
+    yaml = YAML()
+    for name, manifest in manifests.items():
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        yaml.dump(data=manifest, stream=path)
+
     files = {
-        "projects/hackerrank-question.yml": dedent(
-            text="""\
-            version: 1
-            question_id: '13'
-            name: Example
-            question_type: fullstack
-            problem_statement: Build it.
-            recommended_duration: 30
-            system_prompt_files: [prompts/base.md, prompts/hints.md]
-        """
-        ),
-        "projects/hackerrank-interview-template.yml": dedent(
-            text="""\
-            version: 1
-            template_id: '42'
-            name: Example template
-            questions: [guides/guide-interviewer-guideline.yml]
-        """
-        ),
-        "guides/guide-interviewer-guideline.yml": dedent(
-            text="""\
-            version: 1
-            question_type: fullstack
-            questions:
-              - language: python
-                project: projects/hackerrank-question.yml
-            previews:
-              - language: java
-                name: Preview
-        """
-        ),
         "output/guide/python.html": "<p>Example guidance.</p>",
         "prompts/base.md": "Base.\n",
         "prompts/hints.md": "Use examples.\r\n",
@@ -126,13 +129,10 @@ def test_prompt_baseline_excludes_only_the_named_draft(
     *, tree: Path, manifest: str, language: str | None
 ) -> None:
     question = tree / "projects/hackerrank-question.yml"
-    question.write_text(
-        data=question.read_text(encoding="utf-8").replace(
-            "prompts/base.md, prompts/hints.md",
-            "prompts/base.md, prompts/draft.md, prompts/hints.md",
-        ),
-        encoding="utf-8",
-    )
+    yaml = YAML()
+    data = yaml.load(stream=question)
+    data["system_prompt_files"].insert(1, "prompts/draft.md")
+    yaml.dump(data=data, stream=question)
     (tree / "prompts/draft.md").write_text(data="Draft.", encoding="utf-8")
 
     selection = inspect_prompt(
@@ -198,20 +198,34 @@ def test_publish_guidelines_updates_existing_metadata_only(
 
 
 @pytest.mark.parametrize(
-    argnames=("views", "error"),
+    argnames=("previews", "error"),
     argvalues=[
-        ("", "requires questions or previews"),
+        ([], "requires questions or previews"),
         (
-            "previews: [{language: java, name: One}, {language: java, name: Two}]\n",
+            [
+                {"language": "java", "name": "One"},
+                {"language": "java", "name": "Two"},
+            ],
             "Duplicate interviewer guideline language",
         ),
     ],
 )
 def test_inspect_rejects_empty_or_ambiguous_mappings(
-    *, tree: Path, capsys: pytest.CaptureFixture[str], views: str, error: str
+    *,
+    tree: Path,
+    capsys: pytest.CaptureFixture[str],
+    previews: list[dict[str, str]],
+    error: str,
 ) -> None:
-    (tree / "guides/guide-interviewer-guideline.yml").write_text(
-        data="version: 1\nquestion_type: code\n" + views, encoding="utf-8"
+    data: dict[str, int | str | list[dict[str, str]]] = {
+        "version": 1,
+        "question_type": "code",
+    }
+    if previews:
+        data["previews"] = previews
+    YAML().dump(
+        data=data,
+        stream=tree / "guides/guide-interviewer-guideline.yml",
     )
     with pytest.raises(SystemExit) as failure:
         main(
@@ -268,28 +282,25 @@ def test_orphans_ignores_managed_and_unrelated_records(
 
 def test_inspect_unprovisioned_linked_question(*, tmp_path: Path) -> None:
     project = tmp_path / "hackerrank-question.yml"
-    project.write_text(
-        data=dedent(
-            text="""\
-            version: 1
-            question_type: fullstack
-            name: Project
-            recommended_duration: 30
-            problem_statement: Build it.
-        """
-        ),
-        encoding="utf-8",
+    YAML().dump(
+        data={
+            "version": 1,
+            "question_type": "fullstack",
+            "name": "Project",
+            "recommended_duration": 30,
+            "problem_statement": "Build it.",
+        },
+        stream=project,
     )
-    (tmp_path / "guide-interviewer-guideline.yml").write_text(
-        data=dedent(
-            text="""\
-            version: 1
-            question_type: fullstack
-            questions:
-              - {language: python, project: hackerrank-question.yml}
-        """
-        ),
-        encoding="utf-8",
+    YAML().dump(
+        data={
+            "version": 1,
+            "question_type": "fullstack",
+            "questions": [
+                {"language": "python", "project": "hackerrank-question.yml"},
+            ],
+        },
+        stream=tmp_path / "guide-interviewer-guideline.yml",
     )
     index = inspect_manifests(root=tmp_path, source=tmp_path, guides=tmp_path)
     [question] = index.guidelines["guide-interviewer-guideline.yml"].questions
