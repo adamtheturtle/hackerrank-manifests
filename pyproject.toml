@@ -26,7 +26,7 @@ dev = [
     "check-wheel-contents==0.6.3",
     "import-linter==2.17",
     "no-tuple-returns==2026.12.7",
-    "prek==0.6.0",
+    "prek==0.6.1",
     "pydoclint==0.12.0",
     "pyproject-fmt==2.31.4",
     "pytest==9.2.0",
