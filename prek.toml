@@ -1,8 +1,26 @@
 [[repos]]
+repo = "meta"
+
+[[repos.hooks]]
+id = "check-useless-excludes"
+stages = ["pre-commit"]
+groups = ["lint-pre-commit"]
+
+[[repos]]
 repo = "builtin"
 
 [[repos.hooks]]
 id = "check-merge-conflict"
+groups = ["lint-pre-commit"]
+
+[[repos.hooks]]
+id = "check-added-large-files"
+stages = ["pre-commit"]
+groups = ["lint-pre-commit"]
+
+[[repos.hooks]]
+id = "check-case-conflict"
+stages = ["pre-commit"]
 groups = ["lint-pre-commit"]
 
 [[repos.hooks]]
