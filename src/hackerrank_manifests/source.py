@@ -23,6 +23,7 @@ from hackerrank_manifests.guidelines import (
     resolve_view,
 )
 from hackerrank_manifests.ids import record_remote_id
+from hackerrank_manifests.inspection import ManifestIndex, inspect_manifests
 from hackerrank_manifests.manifests import (
     Declaration,
     ExistingQuestion,
@@ -39,6 +40,7 @@ from hackerrank_manifests.manifests import (
 )
 from hackerrank_manifests.sync import (
     Publication,
+    PublicationPlan,
     QuestionVariant,
     TemplatePublication,
     TemplateQuestions,
@@ -55,6 +57,7 @@ class PublicationTargets(BaseModel):
     model_config = ConfigDict(extra="forbid")
     templates: list[Nonempty] = Field(default_factory=list)
     standalone_questions: list[Nonempty] = Field(default_factory=list)
+    require_guideline_coverage: bool = False
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -76,6 +79,8 @@ class SourceConfig(BaseModel):
     language_workspaces: str
     publication: PublicationTargets
     adopt_questions_by_name: bool = True
+    require_question_ids: bool = False
+    require_fullstack_system_prompts: bool = False
     verify_project_type: bool = True
     project_upload_timeout_seconds: float | None = Field(
         default=None,
@@ -147,6 +152,8 @@ class Source:
         """Check source assets and references without a build or account."""
         if not self.source.is_dir():
             raise ValueError(f"Expected a source directory: {self.source}")
+        if self.config.publication.require_guideline_coverage:
+            self._require_guideline_coverage()
         errors: list[str] = []
         checked_questions: dict[Path, bool] = {}
         for path in sorted(
@@ -181,7 +188,49 @@ class Source:
                 errors.append(f"{path}: {error}")
         if errors:
             raise ValueError("\n".join(errors))
-        self.publication().plan()
+        plan = self.publication().plan()
+        if (
+            self.config.require_question_ids
+            or self.config.require_fullstack_system_prompts
+        ):
+            index = inspect_manifests(
+                root=self.root,
+                source=self.source,
+                guides=self.guidelines.mappings,
+            )
+            if self.config.require_question_ids:
+                self._require_question_ids(index=index, plan=plan)
+            if self.config.require_fullstack_system_prompts:
+                _require_fullstack_system_prompts(index=index)
+
+    def _require_question_ids(
+        self, *, index: ManifestIndex, plan: PublicationPlan
+    ) -> None:
+        projects = {
+            path
+            for path, question in index.questions.items()
+            if question.question_id is None
+        }
+        projects.update(
+            path.relative_to(self.root).as_posix()
+            for path in plan.missing_question_ids
+        )
+        variants = {
+            f"{path} ({view.language})"
+            for path, mapping in index.guidelines.items()
+            for view in [*mapping.questions, *mapping.previews]
+            if view.question_id is None
+        }
+        variants.update(
+            f"{view.manifest.relative_to(self.root).as_posix()} ({view.language})"
+            for view in plan.unresolved_variants
+        )
+        if projects or variants:
+            locations = "\n".join(sorted(projects | variants))
+            raise ValueError(
+                "Missing HackerRank question_id. Create the question in HackerRank "
+                f"and record its ID:\n{locations}"
+            )
 
     def _notes_fragment(self, *, reference: GuidelineNotes) -> Path:
         mapping = inside(root=self.root, reference=reference.mapping)
@@ -351,6 +400,41 @@ class Source:
                     self._notes_fragment(reference=item.internal_notes_from)
                 )
         self.guidelines.check(paths=paths)
+
+    def _require_guideline_coverage(self) -> None:
+        mappings = self.guidelines.mappings
+        if mappings is None or not mappings.is_dir():
+            raise ValueError(
+                "require_guideline_coverage needs an existing guideline_source_directory"
+            )
+        selected_languages: dict[Path, set[str]] = {}
+        for path in self._template_paths():
+            template = read_declaration(path=path, model=TemplateManifest)
+            for reference in template.questions:
+                if isinstance(reference, GuidelineReference):
+                    selected = self._selected_guideline(reference=reference)
+                    selected_languages.setdefault(selected.path, set()).update(
+                        view.language for view in selected.views
+                    )
+        missing: list[str] = []
+        for path in sorted(
+            mappings.rglob(pattern="*-interviewer-guideline.yml")
+        ):
+            relative_path = path.relative_to(self.root).as_posix()
+            mapping = inside(root=self.root, reference=relative_path)
+            guide = read_declaration(path=mapping, model=Guideline)
+            languages = selected_languages.get(mapping, set())
+            missing.extend(
+                f"{relative_path} ({language})"
+                for language in sorted(
+                    {view.language for view in guide.questions} - languages
+                )
+            )
+        if missing:
+            locations = "\n".join(missing)
+            raise ValueError(
+                f"Guideline variants missing from configured publication templates:\n{locations}"
+            )
 
     def _template(self, path: Path, /) -> TemplatePublication:
         manifest = read_declaration(path=path, model=TemplateManifest)
@@ -612,3 +696,24 @@ class Source:
         ):
             return QuestionType.FULLSTACK
         return declared
+
+
+def _require_fullstack_system_prompts(*, index: ManifestIndex) -> None:
+    missing = [
+        path
+        for path, question in index.questions.items()
+        if question.question_type is QuestionType.FULLSTACK
+        and not question.system_prompt_files
+    ]
+    missing.extend(
+        f"{path} ({view.language})"
+        for path, mapping in index.guidelines.items()
+        if mapping.question_type is QuestionType.FULLSTACK
+        for view in [*mapping.questions, *mapping.previews]
+        if not view.system_prompt_files
+    )
+    if missing:
+        locations = "\n".join(sorted(missing))
+        raise ValueError(
+            f"Fullstack question declarations need system_prompt_files:\n{locations}"
+        )

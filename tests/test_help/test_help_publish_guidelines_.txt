@@ -1,0 +1,8 @@
+Usage: hackerrank-manifests publish-guidelines [OPTIONS]
+
+  Update existing questions in the selected templates from generated guidelines.
+
+Options:
+  --root PATH
+  --config PATH  [required]
+  -h, --help     Show this message and exit.

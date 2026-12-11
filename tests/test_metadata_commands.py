@@ -155,6 +155,36 @@ def test_prompt_uses_selected_variant_and_preserves_fragment_bytes(
 
 
 @pytest.mark.parametrize(
+    argnames=("output", "expected"),
+    argvalues=[
+        ("configured", b"Base.\n\nUse examples.\r\n"),
+        ("baseline", b"Base.\n"),
+        ("project", b"projects/hackerrank-question.yml"),
+    ],
+)
+def test_prompt_writes_raw_values(
+    *, tree: Path, output: str, expected: bytes
+) -> None:
+    result = CliRunner().invoke(
+        cli=main,
+        args=[
+            "prompt",
+            "guides/guide-interviewer-guideline.yml",
+            "--root",
+            str(tree),
+            "--language",
+            "python",
+            "--output",
+            output,
+            "--exclude-from-baseline",
+            "prompts/hints.md",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    assert result.stdout_bytes == expected
+
+
+@pytest.mark.parametrize(
     argnames=("manifest", "language"),
     argvalues=[
         ("projects/hackerrank-question.yml", None),

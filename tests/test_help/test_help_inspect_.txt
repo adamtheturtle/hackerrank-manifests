@@ -1,0 +1,9 @@
+Usage: hackerrank-manifests inspect [OPTIONS]
+
+  Write resolved manifest metadata as JSON.
+
+Options:
+  --root PATH
+  --source-directory TEXT
+  --guides TEXT
+  -h, --help               Show this message and exit.

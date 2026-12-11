@@ -116,9 +116,29 @@ record, or ``guideline`` with ``languages`` for generated variants:
      - guideline: guides/another-interviewer-guideline.yml
        languages: all
 
+Set ``require_guideline_coverage = true`` in ``[publication]`` to have
+``hackerrank-manifests validate --config publishing.toml`` require each
+``questions`` variant under ``guideline_source_directory`` to be selected by
+at least one configured publication template. A template's language
+selection determines which variants it covers. Local ``previews`` are
+excluded from this requirement.
+
 A language list sets the variant order. Use ``all`` to keep the mapping's
 declaration order. Replace bare paths in existing templates with the matching
 explicit entry when updating the publication configuration.
+
+Set ``require_question_ids = true`` at the top level to have
+``hackerrank-manifests validate --config publishing.toml`` require recorded
+question IDs in the publication targets and in declarations discovered under
+``source_directory`` and ``guideline_source_directory``. This includes guide
+previews and project manifests beside guides. Create a question in HackerRank
+and record the assigned ID before adding its declaration.
+
+Set ``require_fullstack_system_prompts = true`` at the top level to have
+``validate --config publishing.toml`` require ``system_prompt_files`` for
+fullstack declarations in ``source_directory`` and
+``guideline_source_directory``, including their resolved guideline variants.
+A guideline variant linked to a project uses that project's prompt files.
 
 Set ``project_upload_timeout_seconds`` to override the SDK timeout for
 uploading project ZIP files.
@@ -185,6 +205,11 @@ Use ``inspect --source-directory questions --guides guides`` to read resolved
 question, template, and guideline metadata as JSON. Paths are relative to the
 repository root. The ``prompt`` command returns the composed prompt, its first
 fragment, and the linked starter path for a question or guideline language.
+Use ``prompt --output configured``, ``--output baseline``, or
+``--output project`` to write that value directly to standard output without
+an added newline. A missing value produces empty output.
+``--exclude-from-baseline PATH`` omits one declared prompt fragment after the
+first, and is available with both JSON and raw output.
 
 In Python, call ``hackerrank_manifests.inspection.inspect_manifests()``
 with the repository root and absolute source and guide paths. It returns
