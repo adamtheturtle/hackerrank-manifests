@@ -202,3 +202,14 @@ types = ["toml"]
 files = { glob = "pyproject.toml" }
 groups = ["lint-pre-commit"]
 stages = ["pre-commit"]
+
+[[repos.hooks]]
+id = "no-defaults"
+priority = 520
+name = "Check Python defaults"
+entry = "uv run --locked --group=dev no-defaults src tests"
+language = "system"
+types_or = ["python", "toml"]
+pass_filenames = false
+stages = ["pre-commit"]
+groups = ["lint-pre-commit"]

@@ -25,6 +25,7 @@ dev = [
     "actionlint-py==1.7.12.25",
     "check-wheel-contents==0.6.3",
     "import-linter==2.17",
+    "no-defaults==2026.9.1",
     "no-tuple-returns==2026.12.7",
     "prek==0.6.1",
     "pydoclint==0.12.0",
@@ -112,3 +113,8 @@ enable = [
     "fixit.rules:NoNamedTuple",
     "fixit.rules.extra:ExplicitFrozenDataclass",
 ]
+
+[tool.no_defaults]
+private_only = true
+respect_reexports = true
+per_file_enforcement."tests/**" = "all"

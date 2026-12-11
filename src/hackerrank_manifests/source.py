@@ -250,7 +250,7 @@ class Source:
         )
 
     def _question(
-        self, path: Path, /, *, validate_only: bool = False
+        self, path: Path, /, *, validate_only: bool
     ) -> PreparedQuestion:
         item = read_declaration(path=path, model=QuestionManifest)
         if item.internal_notes_from is not None:
@@ -309,7 +309,7 @@ class Source:
             read_question_id=lambda path, /: (
                 read_declaration(path=path, model=QuestionManifest).question_id
             ),
-            prepare_question=self._question,
+            prepare_question=partial(self._question, validate_only=False),
             load_template=self._template,
             adopt_by_name=self.adopt_questions_by_name,
             preflight=partial(
@@ -445,7 +445,9 @@ class Source:
             role_id=manifest.role_id,
             scorecard_id=manifest.scorecard_id,
             teams=manifest.shared_teams,
-            questions=partial(self._references, manifest=manifest),
+            questions=partial(
+                self._references, manifest=manifest, checked_questions=None
+            ),
             adopt_by_name=self.adopt_by_name,
         )
 
@@ -453,7 +455,7 @@ class Source:
         self,
         *,
         manifest: TemplateManifest,
-        checked_questions: dict[Path, bool] | None = None,
+        checked_questions: dict[Path, bool] | None,
     ) -> TemplateQuestions:
         projects: list[Path] = []
         missing: list[Path] = []
