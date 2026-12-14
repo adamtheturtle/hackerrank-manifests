@@ -257,8 +257,8 @@ wheels = [
 
 [[package]]
 name = "hackerrank"
-version = "2026.12.7"
-source = { registry = "https://pypi.org/simple" }
+version = "2026.12.12.post34+g52e1808f0"
+source = { git = "https://github.com/adamtheturtle/hackerrank.git?rev=52e1808f0c46ead388f09b7d58dd4fd6dc7c43ca#52e1808f0c46ead388f09b7d58dd4fd6dc7c43ca" }
 dependencies = [
     { name = "beartype" },
     { name = "httpx" },
@@ -268,10 +268,6 @@ dependencies = [
     { name = "pyyaml" },
     { name = "ruamel-yaml" },
     { name = "tenacity" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/00/b1/f41a3b2f4e933f8f1d8f131a28c16ab1f0583114b8d8c35888ab777c9661/hackerrank-2026.12.7.tar.gz", hash = "sha256:b3aa0bce5570600e82835b42bf672be273aa6edb3f3945d7bde973fdc9e9cd5d", size = 225004, upload-time = "2026-12-07T11:53:28.303Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/02/bd/c1c8d202d8f53650e4aa313aab455ba6bfdbb77d224264d730cd70e391ea/hackerrank-2026.12.7-py3-none-any.whl", hash = "sha256:de734989391a0241676b1f260e61b9613ab6d99f35117885ae69f60d7b6fee18", size = 105708, upload-time = "2026-12-07T11:53:26.853Z" },
 ]
 
 [[package]]
@@ -307,7 +303,7 @@ format-dedent = [
 [package.metadata]
 requires-dist = [
     { name = "click", specifier = ">=8.2" },
-    { name = "hackerrank", specifier = ">=2026.12.4.1" },
+    { name = "hackerrank", git = "https://github.com/adamtheturtle/hackerrank.git?rev=52e1808f0c46ead388f09b7d58dd4fd6dc7c43ca" },
     { name = "markdown-it-py", specifier = ">=4" },
     { name = "pydantic", specifier = ">=2.14.4" },
     { name = "ruamel-yaml", specifier = ">=0.18" },

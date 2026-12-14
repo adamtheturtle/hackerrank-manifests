@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+from hackerrank.question_validation import DEFAULT_SYSTEM_PROMPT_MAX_CHARS
 from hackerrank.types import QuestionType
 from pydantic import BaseModel
 
@@ -132,6 +133,7 @@ def inspect_prompt(
     manifest: str,
     language: str | None,
     exclude_from_baseline: str | None = None,
+    system_prompt_max_chars: int = DEFAULT_SYSTEM_PROMPT_MAX_CHARS,
 ) -> PromptSelection:
     """Select the declared prompt for a project or a named guideline view.
 
@@ -177,7 +179,15 @@ def inspect_prompt(
             file for file in files if file != exclude_from_baseline
         ]
     return PromptSelection(
-        prompt=render_system_prompt(root=root, files=files),
-        baseline=render_system_prompt(root=root, files=baseline_files),
+        prompt=render_system_prompt(
+            root=root,
+            files=files,
+            system_prompt_max_chars=system_prompt_max_chars,
+        ),
+        baseline=render_system_prompt(
+            root=root,
+            files=baseline_files,
+            system_prompt_max_chars=system_prompt_max_chars,
+        ),
         project=project,
     )

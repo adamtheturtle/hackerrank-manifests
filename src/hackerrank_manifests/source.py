@@ -8,6 +8,7 @@ from functools import partial
 from pathlib import Path
 
 from hackerrank.client import HackerRank
+from hackerrank.question_validation import DEFAULT_SYSTEM_PROMPT_MAX_CHARS
 from hackerrank.types import Question, QuestionChanges, QuestionType
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
@@ -81,6 +82,9 @@ class SourceConfig(BaseModel):
     adopt_questions_by_name: bool = True
     require_question_ids: bool = False
     require_fullstack_system_prompts: bool = False
+    system_prompt_max_chars: int = Field(
+        default=DEFAULT_SYSTEM_PROMPT_MAX_CHARS, gt=0, strict=True
+    )
     verify_project_type: bool = True
     project_upload_timeout_seconds: float | None = Field(
         default=None,
@@ -274,7 +278,9 @@ class Source:
             None
             if item.question_type is QuestionType.DESIGN
             else render_system_prompt(
-                root=self.root, files=item.system_prompt_files
+                root=self.root,
+                files=item.system_prompt_files,
+                system_prompt_max_chars=self.config.system_prompt_max_chars,
             )
         )
         return prepare_question(
@@ -283,6 +289,7 @@ class Source:
             declaration=item,
             custom_system_prompt=prompt,
             file_root=self.source,
+            system_prompt_max_chars=self.config.system_prompt_max_chars,
         )
 
     def _template_paths(self) -> list[Path]:
@@ -353,6 +360,7 @@ class Source:
             root=self.root,
             guides=dict(sorted(guides.items())),
             artifacts=self.guidelines,
+            system_prompt_max_chars=self.config.system_prompt_max_chars,
         )
 
     def _selected_guideline(
@@ -536,7 +544,9 @@ class Source:
             path = inside(root=self.root, reference=view.project)
         else:
             render_system_prompt(
-                root=self.root, files=view.system_prompt_files
+                root=self.root,
+                files=view.system_prompt_files,
+                system_prompt_max_chars=self.config.system_prompt_max_chars,
             )
             if question_type is QuestionType.WHITEBOARD:
                 return
@@ -644,8 +654,11 @@ class Source:
                 root=self.root,
                 declaration=project,
                 custom_system_prompt=render_system_prompt(
-                    root=self.root, files=view.system_prompt_files
+                    root=self.root,
+                    files=view.system_prompt_files,
+                    system_prompt_max_chars=self.config.system_prompt_max_chars,
                 ),
+                system_prompt_max_chars=self.config.system_prompt_max_chars,
             )
             return VariantSeed(
                 changes=prepared.changes,
@@ -659,7 +672,9 @@ class Source:
                 view=view,
                 notes=notes,
                 prompt=render_system_prompt(
-                    root=self.root, files=view.system_prompt_files
+                    root=self.root,
+                    files=view.system_prompt_files,
+                    system_prompt_max_chars=self.config.system_prompt_max_chars,
                 )
                 if question.supports_custom_system_prompt
                 else None,

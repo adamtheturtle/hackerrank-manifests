@@ -12,7 +12,7 @@ requires-python = ">=3.13"
 dynamic = [ "version" ]
 dependencies = [
     "click>=8.2",
-    "hackerrank>=2026.12.4.1",
+    "hackerrank>=2026.12.12.post34",
     "markdown-it-py>=4",
     "pydantic>=2.14.4",
     "ruamel-yaml>=0.18",
@@ -45,6 +45,10 @@ zip-safe = false
 [tool.setuptools_scm]
 version_scheme = "post-release"
 fallback_version = "0.0.0"
+
+[tool.uv]
+# Pin the SDK change until its next PyPI release.
+sources.hackerrank = { git = "https://github.com/adamtheturtle/hackerrank.git", rev = "52e1808f0c46ead388f09b7d58dd4fd6dc7c43ca" }
 
 [tool.ruff]
 line-length = 79

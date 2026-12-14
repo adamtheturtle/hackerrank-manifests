@@ -5,7 +5,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from hackerrank.client import HackerRank
-from hackerrank.question_validation import validate_custom_system_prompt
+from hackerrank.question_validation import (
+    DEFAULT_SYSTEM_PROMPT_MAX_CHARS,
+    validate_custom_system_prompt,
+)
 from hackerrank.types import Question, QuestionChanges, QuestionType
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -133,7 +136,10 @@ def validate_guideline_question_ids[Reference: str | Path](
 
 
 def render_system_prompt(
-    *, root: Path, files: Sequence[str] | None
+    *,
+    root: Path,
+    files: Sequence[str] | None,
+    system_prompt_max_chars: int = DEFAULT_SYSTEM_PROMPT_MAX_CHARS,
 ) -> str | None:
     """Compose the declared Markdown fragments in order."""
     if not files:
@@ -152,7 +158,9 @@ def render_system_prompt(
             prompt += "\n" if prompt.endswith("\n") else "\n\n"
         prompt += part
     validate_custom_system_prompt(
-        question_type=None, custom_system_prompt=prompt
+        question_type=None,
+        custom_system_prompt=prompt,
+        system_prompt_max_chars=system_prompt_max_chars,
     )
     return prompt
 
@@ -190,6 +198,7 @@ def publish_guidelines(
     root: Path,
     guides: Mapping[Path, ResolvedGuideline],
     artifacts: GuidelineArtifacts,
+    system_prompt_max_chars: int = DEFAULT_SYSTEM_PROMPT_MAX_CHARS,
 ) -> None:
     """Update the selected questions from rendered notes and declared metadata."""
     targets: dict[str, _PreparedGuideline] = {}
@@ -207,7 +216,9 @@ def publish_guidelines(
                 view=view,
                 notes=notes,
                 prompt=render_system_prompt(
-                    root=root, files=view.system_prompt_files
+                    root=root,
+                    files=view.system_prompt_files,
+                    system_prompt_max_chars=system_prompt_max_chars,
                 ),
             )
     artifacts.check(paths=paths)

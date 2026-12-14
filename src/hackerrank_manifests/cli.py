@@ -11,6 +11,7 @@ from typing import override
 import click
 from hackerrank.client import HackerRank
 from hackerrank.exceptions import HackerRankError
+from hackerrank.question_validation import DEFAULT_SYSTEM_PROMPT_MAX_CHARS
 from hackerrank.transports import HTTPX2Transport
 
 from hackerrank_manifests.inspection import inspect_manifests, inspect_prompt
@@ -168,7 +169,12 @@ def sync(
                 )
             )
         client = stack.enter_context(
-            cm=HackerRank(api_key=token, retries=3, transport=transport)
+            cm=HackerRank(
+                api_key=token,
+                retries=3,
+                transport=transport,
+                system_prompt_max_chars=settings.system_prompt_max_chars,
+            )
         )
         publication.publish(
             client=client,
@@ -247,7 +253,10 @@ def publish_guidelines_command(*, root: Path, config: Path) -> None:
     with (
         HTTPX2Transport() as transport,
         HackerRank(
-            api_key=_api_token(), transport=transport, retries=2
+            api_key=_api_token(),
+            transport=transport,
+            retries=2,
+            system_prompt_max_chars=source.config.system_prompt_max_chars,
         ) as client,
     ):
         source.publish_guidelines(client=client)
@@ -257,6 +266,7 @@ def publish_guidelines_command(*, root: Path, config: Path) -> None:
 @click.argument("manifest")
 @click.option("--root", type=click.Path(path_type=Path), default=Path.cwd)
 @click.option("--language")
+@click.option("--config", type=click.Path(path_type=Path))
 @click.option(
     "--exclude-from-baseline", help="Omit this prompt file from the baseline."
 )
@@ -272,6 +282,7 @@ def prompt(
     manifest: str,
     root: Path,
     language: str | None,
+    config: Path | None,
     exclude_from_baseline: str | None,
     output: str,
 ) -> None:
@@ -281,6 +292,11 @@ def prompt(
         manifest=manifest,
         language=language,
         exclude_from_baseline=exclude_from_baseline,
+        system_prompt_max_chars=load_config(
+            path=config
+        ).system_prompt_max_chars
+        if config is not None
+        else DEFAULT_SYSTEM_PROMPT_MAX_CHARS,
     )
     if output == "json":
         click.echo(message=selection.model_dump_json())

@@ -140,6 +140,11 @@ fullstack declarations in ``source_directory`` and
 ``guideline_source_directory``, including their resolved guideline variants.
 A guideline variant linked to a project uses that project's prompt files.
 
+Combined system prompts are limited to 40,000 characters by default.
+Set ``system_prompt_max_chars`` to a positive integer in the publishing TOML
+to override the limit for validation and publishing. Pass the same file to
+``prompt --config publishing.toml`` to apply the limit when inspecting prompts.
+
 Set ``project_upload_timeout_seconds`` to override the SDK timeout for
 uploading project ZIP files.
 

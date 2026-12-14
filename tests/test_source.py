@@ -944,3 +944,44 @@ def test_validate_can_require_fullstack_system_prompts(*, tree: Path) -> None:
     yaml.dump(data=guide, stream=mapping)
     valid = CliRunner().invoke(cli=main, args=args)
     assert valid.exit_code == 0, valid.output
+
+
+def test_configured_system_prompt_limit(*, tree: Path) -> None:
+    """Validation and prompt inspection apply the limit to the joined text."""
+    project = tree / "questions/hackerrank-question.yml"
+    YAML().dump(
+        data={
+            "version": 1,
+            "question_type": "fullstack",
+            "name": "Project",
+            "problem_statement": "Build it.",
+            "recommended_duration": 30,
+            "system_prompt_files": ["prompts/base.md", "prompts/extra.md"],
+        },
+        stream=project,
+    )
+    (tree / "prompts/base.md").write_text(data="x" * 20_000, encoding="utf-8")
+    (tree / "prompts/extra.md").write_text(data="y" * 19_998, encoding="utf-8")
+    config = tree / "settings.toml"
+    args = ["validate", str(tree), "--config", str(config)]
+    runner = CliRunner()
+    valid = runner.invoke(cli=main, args=args)
+    assert valid.exit_code == 0, valid.output
+    with config.open(mode="a", encoding="utf-8") as stream:
+        stream.write("\nsystem_prompt_max_chars = 39999\n")
+    invalid = runner.invoke(cli=main, args=args)
+    assert invalid.exit_code == 1
+    assert "at most 39,999 characters" in invalid.stderr
+    inspected = runner.invoke(
+        cli=main,
+        args=[
+            "prompt",
+            project.relative_to(tree).as_posix(),
+            "--root",
+            str(tree),
+            "--config",
+            str(config),
+        ],
+    )
+    assert inspected.exit_code == 1
+    assert "at most 39,999 characters" in inspected.stderr

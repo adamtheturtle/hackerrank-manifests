@@ -10,7 +10,10 @@ from hackerrank.project_configuration import (
     configure_project_archive,
 )
 from hackerrank.projects import build_project_archive
-from hackerrank.question_validation import validate_custom_system_prompt
+from hackerrank.question_validation import (
+    DEFAULT_SYSTEM_PROMPT_MAX_CHARS,
+    validate_custom_system_prompt,
+)
 from hackerrank.types import JSONValue, QuestionChanges, QuestionType
 from markdown_it import MarkdownIt
 from pydantic import BaseModel, ConfigDict, Field
@@ -318,6 +321,7 @@ def prepare_question(
     declaration: QuestionManifest | None = None,
     custom_system_prompt: str | None = None,
     file_root: Path | None = None,
+    system_prompt_max_chars: int = DEFAULT_SYSTEM_PROMPT_MAX_CHARS,
 ) -> PreparedQuestion:
     """Resolve local content and prepare metadata without contacting HackerRank."""
     item = (
@@ -386,7 +390,9 @@ def prepare_question(
         ]
         prompt = "\n\n".join(parts)
         validate_custom_system_prompt(
-            question_type=item.question_type, custom_system_prompt=prompt
+            question_type=item.question_type,
+            custom_system_prompt=prompt,
+            system_prompt_max_chars=system_prompt_max_chars,
         )
 
     starter = prepare_starter(
