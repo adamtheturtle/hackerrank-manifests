@@ -5,6 +5,7 @@ Usage: hackerrank-manifests prompt [OPTIONS] MANIFEST
 Options:
   --root PATH
   --language TEXT
+  --config PATH
   --exclude-from-baseline TEXT    Omit this prompt file from the baseline.
   --output [json|configured|baseline|project]
                                   Write the complete selection or one raw value.

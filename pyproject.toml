@@ -12,7 +12,7 @@ requires-python = ">=3.13"
 dynamic = [ "version" ]
 dependencies = [
     "click>=8.2",
-    "hackerrank>=2026.12.4.1",
+    "hackerrank>=2026.12.14",
     "markdown-it-py>=4",
     "pydantic>=2.14.4",
     "ruamel-yaml>=0.18",
