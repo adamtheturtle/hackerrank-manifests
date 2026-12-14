@@ -189,13 +189,8 @@ def sync_variant(
     record_id: RecordVariantID | None = None,
 ) -> str:
     """Provision or update a generated variant against an active question."""
-    current = (
-        require_active_question(client=client, question_id=question_id)
-        if question_id is not None
-        else None
-    )
-    content = prepare(current)
     if question_id is None:
+        content = prepare(None)
         seed = content.seed()
         question_id = create_question(
             client=client,
@@ -212,7 +207,12 @@ def sync_variant(
         current = require_active_question(
             client=client, question_id=question_id, newly_created=True
         )
-    assert current is not None
+    else:
+        current = require_active_question(
+            client=client, question_id=question_id
+        )
+        content = prepare(current)
+
     if current.type != content.question_type.value:
         raise ValueError(
             f"{current.name} has type {current.type!r}, expected {content.question_type.value!r}"
