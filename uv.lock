@@ -257,8 +257,8 @@ wheels = [
 
 [[package]]
 name = "hackerrank"
-version = "2026.12.12.post34+g52e1808f0"
-source = { git = "https://github.com/adamtheturtle/hackerrank.git?rev=52e1808f0c46ead388f09b7d58dd4fd6dc7c43ca#52e1808f0c46ead388f09b7d58dd4fd6dc7c43ca" }
+version = "2026.12.12.post35+gf7c90ded3"
+source = { git = "https://github.com/adamtheturtle/hackerrank.git?rev=f7c90ded31b64eb60143f21b48f72b9102b8f808#f7c90ded31b64eb60143f21b48f72b9102b8f808" }
 dependencies = [
     { name = "beartype" },
     { name = "httpx" },
@@ -303,7 +303,7 @@ format-dedent = [
 [package.metadata]
 requires-dist = [
     { name = "click", specifier = ">=8.2" },
-    { name = "hackerrank", git = "https://github.com/adamtheturtle/hackerrank.git?rev=52e1808f0c46ead388f09b7d58dd4fd6dc7c43ca" },
+    { name = "hackerrank", git = "https://github.com/adamtheturtle/hackerrank.git?rev=f7c90ded31b64eb60143f21b48f72b9102b8f808" },
     { name = "markdown-it-py", specifier = ">=4" },
     { name = "pydantic", specifier = ">=2.14.4" },
     { name = "ruamel-yaml", specifier = ">=0.18" },
