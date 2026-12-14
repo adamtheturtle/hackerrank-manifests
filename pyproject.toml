@@ -48,8 +48,9 @@ fallback_version = "0.0.0"
 
 [tool.ruff]
 line-length = 79
-lint.select = [ "ANN", "B", "E", "F", "I", "RUF", "SIM", "UP" ]
+lint.select = [ "ANN", "B", "E", "F", "I", "RUF", "S101", "SIM", "UP" ]
 lint.ignore = [ "E501" ]
+lint.per-file-ignores."tests/*.py" = [ "S101" ]
 
 [tool.pydoclint]
 arg-type-hints-in-docstring = false
