@@ -1,6 +1,7 @@
 """Exercise a starter archive using its HackerRank menu commands."""
 
 import os
+import shutil
 import signal
 import subprocess
 import tempfile
@@ -21,7 +22,9 @@ _PROBE_TIMEOUT_SECONDS = 3
 
 
 def _shell(*, command: str) -> list[str]:
-    return ["bash", "-o", "pipefail", "-c", command]
+    # Windows can launch the System32 WSL stub before Git Bash on PATH.
+    bash = shutil.which(cmd="bash") or "bash"
+    return [bash, "-o", "pipefail", "-c", command]
 
 
 def _ready(*, command: str, directory: Path, timeout_seconds: float) -> bool:
