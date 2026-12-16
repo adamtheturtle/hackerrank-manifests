@@ -296,6 +296,7 @@ dev = [
     { name = "pydoclint" },
     { name = "pyproject-fmt" },
     { name = "pytest" },
+    { name = "pytest-fail-on-skip" },
     { name = "pytest-regressions" },
     { name = "ruff" },
     { name = "ty" },
@@ -324,6 +325,7 @@ dev = [
     { name = "pydoclint", specifier = "==0.12.0" },
     { name = "pyproject-fmt", specifier = "==2.31.4" },
     { name = "pytest", specifier = "==9.2.0" },
+    { name = "pytest-fail-on-skip", specifier = "==2026.12.16" },
     { name = "pytest-regressions", specifier = "==2.11.0" },
     { name = "ruff", specifier = "==0.17.7" },
     { name = "ty", specifier = "==1.4.0" },
@@ -867,6 +869,18 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/b6/8b/0f3460b1223d3053d355347445bc6d1a85cdc50f1fe80b17bb2b25b2e854/pytest_datadir-1.9.0.tar.gz", hash = "sha256:1e81f37069571fe283b58d8c14386898b62e54543654b6b5335d74313c16b1af", size = 13081, upload-time = "2026-11-03T14:28:15.899Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/35/5d/042a244ff485e2956e1bd548eb9a8ee186a1a9fd4dfc44a3683b62f1bf01/pytest_datadir-1.9.0-py3-none-any.whl", hash = "sha256:e8b071cc486deee3cc5d8fc24c41735396d1ced2e75bbb85d15b6e67b8b41acb", size = 6463, upload-time = "2026-11-03T14:28:14.747Z" },
+]
+
+[[package]]
+name = "pytest-fail-on-skip"
+version = "2026.12.16"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "pytest" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/ab/01/c7fefba4bc107da796bb3e0b2b0b3ff08db07aa605981b134b09f42b05fb/pytest_fail_on_skip-2026.12.16.tar.gz", hash = "sha256:36c8a4fb3c45c9c708f5ac56265156b2cc3c077ee407e71f5c8240ca661154bd", size = 16027, upload-time = "2026-12-16T03:59:39.168Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/78/43/1d8c4079435461b948f356f540c917ed634997cfddc8c254d85e99b0f70d/pytest_fail_on_skip-2026.12.16-py3-none-any.whl", hash = "sha256:f2fd377b6043a03fa3ea9934143eb3e20394dfbb444144cd70a5b149e5ff6c46", size = 5272, upload-time = "2026-12-16T03:59:37.985Z" },
 ]
 
 [[package]]
