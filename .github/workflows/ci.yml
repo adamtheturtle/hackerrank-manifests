@@ -21,6 +21,9 @@ jobs:
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@v10.4.2
+      - name: Prefer Git Bash over the WSL launcher
+        if: runner.os == 'Windows'
+        run: '"$env:ProgramFiles\Git\bin" >> $env:GITHUB_PATH'
       - run: uv run --locked pytest
         env:
           UV_PYTHON: ${{ matrix.python-version }}
