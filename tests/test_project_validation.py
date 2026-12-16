@@ -1,6 +1,7 @@
 """Verify that the command validates the actual starter layout."""
 
 import os
+import shutil
 from pathlib import Path
 
 import pytest
@@ -9,7 +10,9 @@ from ruamel.yaml import YAML
 
 from hackerrank_manifests.cli import main
 
-pytestmark = pytest.mark.skipif(os.name != "posix", reason="Uses POSIX Bash")
+pytestmark = pytest.mark.skipif(
+    shutil.which(cmd="bash") is None, reason="Requires Bash"
+)
 
 
 @pytest.fixture
@@ -47,6 +50,7 @@ def manifest(*, tmp_path: Path) -> Path:
     return path
 
 
+@pytest.mark.skipif(os.name != "posix", reason="Requires POSIX process groups")
 def test_validate_project_runs_in_uploaded_archive(*, manifest: Path) -> None:
     result = CliRunner().invoke(
         cli=main,
