@@ -71,7 +71,6 @@ max_supported_python = "3.15"
 [tool.pytest]
 ini_options.testpaths = [ "tests" ]
 ini_options.addopts = [ "--strict-config", "--strict-markers" ]
-ini_options.allow_skip = [ "tests/test_project_validation.py" ]
 
 [tool.importlinter]
 root_package = "hackerrank_manifests"
