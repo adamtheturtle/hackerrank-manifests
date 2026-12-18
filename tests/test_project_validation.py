@@ -1,7 +1,6 @@
 """Verify that the command validates the actual starter layout."""
 
 import os
-import shutil
 from pathlib import Path
 
 import pytest
@@ -9,10 +8,6 @@ from click.testing import CliRunner
 from ruamel.yaml import YAML
 
 from hackerrank_manifests.cli import main
-
-pytestmark = pytest.mark.skipif(
-    shutil.which(cmd="bash") is None, reason="Requires Bash"
-)
 
 
 @pytest.fixture
@@ -60,7 +55,6 @@ def test_validate_project_runs_in_uploaded_archive(*, manifest: Path) -> None:
     assert not (manifest.parent / "installed").exists()
 
 
-@pytest.mark.skipif(os.name != "posix", reason="Requires POSIX process groups")
 def test_validate_project_checks_run_readiness(*, manifest: Path) -> None:
     result = CliRunner().invoke(
         cli=main,
@@ -71,8 +65,12 @@ def test_validate_project_checks_run_readiness(*, manifest: Path) -> None:
             "test -f ready",
         ],
     )
-    assert result.exit_code == 0, result.output
-    assert "HackerRank Run is ready" in result.stdout
+    if os.name == "posix":
+        assert result.exit_code == 0, result.output
+        assert "HackerRank Run is ready" in result.stdout
+    else:
+        assert result.exit_code == 1
+        assert "Checking Run requires POSIX process groups" in result.stderr
     assert not (manifest.parent / "installed").exists()
 
 

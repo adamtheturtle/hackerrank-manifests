@@ -27,7 +27,6 @@ jobs:
         run: '"$env:ProgramFiles\Git\bin" >> $env:GITHUB_PATH'
       - run: uv run --locked pytest
         env:
-          PYTEST_ADDOPTS: ${{ matrix.platform == 'ubuntu-latest' && '-o allow_skip=' || '' }}
           UV_PYTHON: ${{ matrix.python-version }}
 
   completion-ci:

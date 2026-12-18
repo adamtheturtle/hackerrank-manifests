@@ -275,7 +275,8 @@ publication.
        secrets:
          HACKERRANK_API_TOKEN: ${{ secrets.HACKERRANK_API_TOKEN }}
 
-Development::
+The test suite requires Bash on ``PATH``. On Windows, use Git Bash
+from Git for Windows. To run the development checks::
 
     uv sync --locked
     uv run --locked pytest
