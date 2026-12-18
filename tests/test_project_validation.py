@@ -50,8 +50,18 @@ def manifest(*, tmp_path: Path) -> Path:
     return path
 
 
-@pytest.mark.skipif(os.name != "posix", reason="Requires POSIX process groups")
 def test_validate_project_runs_in_uploaded_archive(*, manifest: Path) -> None:
+    result = CliRunner().invoke(
+        cli=main, args=["validate-project", str(manifest)]
+    )
+    assert result.exit_code == 0, result.output
+    assert "Running HackerRank Install command" in result.stdout
+    assert "Running HackerRank Test command" in result.stdout
+    assert not (manifest.parent / "installed").exists()
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Requires POSIX process groups")
+def test_validate_project_checks_run_readiness(*, manifest: Path) -> None:
     result = CliRunner().invoke(
         cli=main,
         args=[
