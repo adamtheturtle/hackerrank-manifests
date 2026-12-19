@@ -68,7 +68,7 @@ priority = 159
 name = "Format multiline strings with dedent"
 entry = "uv run --locked --isolated --python 3.14 --only-group format-dedent format-dedent --add-dedent --write"
 language = "python"
-additional_dependencies = ["uv==0.13.10"]
+additional_dependencies = ["uv==0.14.0"]
 types = ["python"]
 files = { glob = "**/*.py" }
 groups = ["lint-pre-commit"]
@@ -120,7 +120,7 @@ hooks = [
     name = "no-tuple-returns",
     entry = "uv run --group=dev no-tuple-returns",
     language = "python",
-    additional_dependencies = ["uv==0.11.7"],
+    additional_dependencies = ["uv==0.14.0"],
     files = { glob = ["src/**", "tests/**"] },
     types_or = ["python", "pyi"],
     stages = ["pre-commit"],
@@ -165,7 +165,7 @@ hooks = [
     entry = "uv run --group=dev pydoclint src tests",
     language = "python",
     pass_filenames = false,
-    additional_dependencies = ["uv==0.11.7"],
+    additional_dependencies = ["uv==0.14.0"],
     stages = ["pre-commit"],
     files = { glob = ["src/**", "prek.toml", ".pre-commit-config.yaml", "pyproject.toml", "tests/**"] },
     groups = ["lint-pre-commit"],
@@ -182,7 +182,7 @@ hooks = [
     entry = "uv run --project .github/fixit --locked --isolated fixit lint src tests",
     language = "python",
     pass_filenames = false,
-    additional_dependencies = ["uv==0.11.7"],
+    additional_dependencies = ["uv==0.14.0"],
     stages = ["pre-commit"],
     files = { glob = ["src/**", "pyproject.toml", "prek.toml", ".github/fixit/**", "tests/**"] },
     groups = ["lint-pre-commit"],
