@@ -44,7 +44,7 @@ class _ManifestGroup(click.Group):
     def invoke(self, ctx: click.Context) -> object:
         """Run the selected command and report operational failures."""
         try:
-            return super().invoke(ctx)
+            return super().invoke(ctx=ctx)
         except subprocess.CalledProcessError as error:
             raise _command_error(
                 error=error,
