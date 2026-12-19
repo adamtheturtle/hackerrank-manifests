@@ -55,10 +55,9 @@ id = "patch-linter"
 priority = 510
 name = "Check Python files for patching"
 groups = ["lint-pre-commit"]
-entry = "patch-linter"
+entry = "uv run --locked --group=dev patch-linter"
 language = "python"
-language_version = "python3.14"
-additional_dependencies = ["patch-linter==1.0.0"]
+additional_dependencies = ["uv==0.14.0"]
 types = ["python"]
 stages = ["pre-commit"]
 
@@ -66,6 +65,7 @@ stages = ["pre-commit"]
 id = "format-dedent"
 priority = 159
 name = "Format multiline strings with dedent"
+# Install only the formatter so this hook can run without building the project.
 entry = "uv run --locked --isolated --python 3.14 --only-group format-dedent format-dedent --add-dedent --write"
 language = "python"
 additional_dependencies = ["uv==0.14.0"]
@@ -78,8 +78,9 @@ id = "ruff-check"
 priority = 160
 groups = ["lint-pre-commit"]
 name = "Ruff lint"
-entry = "uv run --locked ruff check"
-language = "system"
+entry = "uv run --locked --group=dev ruff check"
+language = "python"
+additional_dependencies = ["uv==0.14.0"]
 types = ["python"]
 
 [[repos.hooks]]
@@ -87,8 +88,9 @@ id = "ruff-format"
 priority = 180
 groups = ["lint-pre-commit"]
 name = "Ruff format"
-entry = "uv run --locked ruff format --check"
-language = "system"
+entry = "uv run --locked --group=dev ruff format --check"
+language = "python"
+additional_dependencies = ["uv==0.14.0"]
 types = ["python"]
 
 [[repos.hooks]]
@@ -96,8 +98,9 @@ id = "ty"
 priority = 520
 groups = ["lint-pre-commit"]
 name = "ty type check"
-entry = "uv run --locked ty check src tests"
-language = "system"
+entry = "uv run --locked --group=dev ty check src tests"
+language = "python"
+additional_dependencies = ["uv==0.14.0"]
 pass_filenames = false
 types = ["python"]
 
@@ -106,8 +109,9 @@ id = "actionlint"
 priority = 500
 groups = ["lint-pre-commit"]
 name = "GitHub Actions lint"
-entry = "uv run --locked actionlint"
-language = "system"
+entry = "uv run --locked --group=dev actionlint"
+language = "python"
+additional_dependencies = ["uv==0.14.0"]
 files = "^\\.github/workflows/"
 pass_filenames = false
 
@@ -130,9 +134,9 @@ hooks = [
     id = "strict-kwargs",
     priority = 510,
     name = "strict-kwargs",
-    entry = "strict-kwargs check",
+    entry = "uv run --locked --group=dev strict-kwargs check",
     language = "python",
-    additional_dependencies = ["strict-kwargs==2026.12.7.post4"],
+    additional_dependencies = ["uv==0.14.0"],
     files = { glob = ["src/**", "tests/**"] },
     types = ["python"],
     stages = ["pre-commit"],
@@ -149,7 +153,8 @@ id = "import-linter"
 priority = 510
 name = "Import Linter"
 entry = "uv run --locked --group=dev lint-imports --no-cache"
-language = "system"
+language = "python"
+additional_dependencies = ["uv==0.14.0"]
 pass_filenames = false
 always_run = true
 stages = ["pre-commit"]
@@ -179,6 +184,7 @@ hooks = [
     id = "fixit",
     priority = 510,
     name = "Check Python code with Fixit",
+    # Fixit requires Click <8.2. Its own lockfile keeps that cap out of dev.
     entry = "uv run --project .github/fixit --locked --isolated fixit lint src tests",
     language = "python",
     pass_filenames = false,
@@ -197,7 +203,8 @@ id = "pyproject-fmt"
 priority = 200
 name = "Format pyproject.toml"
 entry = "uv run --locked --group=dev pyproject-fmt"
-language = "system"
+language = "python"
+additional_dependencies = ["uv==0.14.0"]
 types = ["toml"]
 files = { glob = "pyproject.toml" }
 groups = ["lint-pre-commit"]
@@ -208,7 +215,8 @@ id = "no-defaults"
 priority = 520
 name = "Check Python defaults"
 entry = "uv run --locked --group=dev no-defaults src tests"
-language = "system"
+language = "python"
+additional_dependencies = ["uv==0.14.0"]
 types_or = ["python", "toml"]
 pass_filenames = false
 stages = ["pre-commit"]

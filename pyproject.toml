@@ -27,6 +27,7 @@ dev = [
     "import-linter==2.17",
     "no-defaults==2026.12.12",
     "no-tuple-returns==2026.12.16",
+    "patch-linter==1.0.0",
     "prek==0.6.1",
     "pydoclint==0.12.0",
     "pyproject-fmt==2.31.6",
@@ -34,6 +35,7 @@ dev = [
     "pytest-fail-on-skip==2026.12.16.1",
     "pytest-regressions==3.0.0",
     "ruff==0.17.7",
+    "strict-kwargs==2026.12.7.post4",
     "ty==1.4.0",
 ]
 format-dedent = [ "format-dedent==0.2.0" ]
