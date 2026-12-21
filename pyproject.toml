@@ -36,7 +36,7 @@ dev = [
     "pytest-regressions==3.0.0",
     "ruff==0.17.7",
     "strict-kwargs==2026.12.12",
-    "ty==1.4.0",
+    "ty==1.5.0",
 ]
 format-dedent = [ "format-dedent==0.2.0" ]
 
