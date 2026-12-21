@@ -24,7 +24,7 @@ scripts.hackerrank-manifests = "hackerrank_manifests.cli:main"
 dev = [
     "actionlint-py==1.7.12.25",
     "check-wheel-contents==0.6.3",
-    "import-linter==2.17",
+    "import-linter==2.18",
     "no-defaults==2026.12.12",
     "no-tuple-returns==2026.12.16",
     "patch-linter==1.0.0",
