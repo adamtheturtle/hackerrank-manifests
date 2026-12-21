@@ -34,7 +34,7 @@ dev = [
     "pytest==9.2.0",
     "pytest-fail-on-skip==2026.12.16.1",
     "pytest-regressions==3.0.0",
-    "ruff==0.17.7",
+    "ruff==0.17.8",
     "strict-kwargs==2026.12.12",
     "ty==1.5.0",
 ]
