@@ -221,3 +221,18 @@ types_or = ["python", "toml"]
 pass_filenames = false
 stages = ["pre-commit"]
 groups = ["lint-pre-commit"]
+
+[[repos]]
+repo = "local"
+
+[[repos.hooks]]
+id = "snapper"
+name = "snapper"
+priority = 220
+groups = ["lint-pre-commit"]
+stages = ["pre-commit"]
+language = "python"
+additional_dependencies = ["snapper-fmt==0.13.1"]
+entry = "snapper --native --max-width 0 --in-place"
+types_or = ["markdown", "rst"]
+require_serial = true
